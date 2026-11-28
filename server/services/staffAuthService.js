@@ -671,10 +671,26 @@ export function updateStaffPasswordWithToken(email, newPlainPassword, resetToken
     return { success: false, error: 'Reset token mismatch: This token was not issued for this email address.' };
   }
 
+  const staffListCheck = getStaffList();
+  const targetCheck = staffListCheck.find(s => s.email.toLowerCase() === cleanEmail);
+  const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
+  if (targetCheck?.lastPasswordResetAt && (Date.now() - new Date(targetCheck.lastPasswordResetAt).getTime() < SIX_HOURS_MS)) {
+    return { success: false, error: 'You cannot reset your password right now. Please contact Admin or try again after some time.' };
+  }
+
   // Consume reset token immediately (Single-use security)
   activeResetTokens.delete(resetToken);
 
-  return updateStaffPassword(cleanEmail, newPlainPassword);
+  const res = updateStaffPassword(cleanEmail, newPlainPassword);
+  if (res.success) {
+    const updatedList = getStaffList();
+    const targetStaff = updatedList.find(s => s.email.toLowerCase() === cleanEmail);
+    if (targetStaff) {
+      targetStaff.lastPasswordResetAt = new Date().toISOString();
+      saveStaffList(updatedList);
+    }
+  }
+  return res;
 }
 
 /**

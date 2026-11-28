@@ -7731,6 +7731,39 @@ const server = http.createServer(async (req, res) => {
   }
 
   // POST /api/auth/register/send-otp - Step 1: Send 5-Min OTP to confirm Gmail ownership BEFORE application
+function validateDobAndConsentServer({ dob, parentName, parentEmail, parentConsent }) {
+  const cleanDob = String(dob || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDob)) {
+    return { valid: false, error: 'Valid Date of Birth (YYYY-MM-DD) is required.' };
+  }
+  const birth = new Date(`${cleanDob}T00:00:00Z`);
+  if (Number.isNaN(birth.getTime())) {
+    return { valid: false, error: 'Invalid Date of Birth.' };
+  }
+  const now = new Date();
+  let age = now.getUTCFullYear() - birth.getUTCFullYear();
+  const m = now.getUTCMonth() - birth.getUTCMonth();
+  if (m < 0 || (m === 0 && now.getUTCDate() < birth.getUTCDate())) {
+    age -= 1;
+  }
+  if (age < 0 || age > 120) {
+    return { valid: false, error: 'Please enter a valid Date of Birth.' };
+  }
+  const isMinor = age < 18;
+  if (isMinor) {
+    const pName = String(parentName || '').trim();
+    const pEmail = String(parentEmail || '').trim().toLowerCase();
+    if (pName.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(pEmail) || !parentConsent) {
+      return {
+        valid: false,
+        error: 'Applicants under 18 years require Parent/Guardian full name, valid email, and consent confirmation.'
+      };
+    }
+    return { valid: true, dob: cleanDob, age, isMinor: true, parentName: pName, parentEmail: pEmail, parentConsent: true };
+  }
+  return { valid: true, dob: cleanDob, age, isMinor: false, parentName: '', parentEmail: '', parentConsent: false };
+}
+
   if (req.method === 'POST' && url.pathname === '/api/auth/register/send-otp') {
     let bodyText = '';
     req.on('data', chunk => { bodyText += chunk; });
@@ -7765,6 +7798,12 @@ const server = http.createServer(async (req, res) => {
             success: false,
             error: 'Password must be at least 6 characters long.'
           }));
+        }
+
+        const dobCheck = validateDobAndConsentServer(body);
+        if (!dobCheck.valid) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({ success: false, error: dobCheck.error }));
         }
 
         const staffList = getStaffList();
@@ -7870,6 +7909,12 @@ const server = http.createServer(async (req, res) => {
           }));
         }
 
+        const dobCheck = validateDobAndConsentServer(body);
+        if (!dobCheck.valid) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({ success: false, error: dobCheck.error }));
+        }
+
         // Mandatory Gmail Ownership OTP Verification Gate
         if (!otpCode || otpCode.length !== 6) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -7908,6 +7953,11 @@ const server = http.createServer(async (req, res) => {
           email,
           phone,
           role: role === 'editor' ? 'editor' : 'reporter',
+          dob: dobCheck.dob,
+          isMinor: dobCheck.isMinor,
+          parentConsent: dobCheck.parentConsent,
+          parentName: dobCheck.parentName,
+          parentEmail: dobCheck.parentEmail,
           passwordHash: hash,
           passwordSalt: salt,
           emailVerified: true,
@@ -7971,6 +8021,15 @@ const server = http.createServer(async (req, res) => {
           return res.end(JSON.stringify({
             success: true,
             message: 'If the email is registered in our newsroom, a 5-minute security OTP has been sent.'
+          }));
+        }
+
+        const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
+        if (staff.lastPasswordResetAt && (Date.now() - new Date(staff.lastPasswordResetAt).getTime() < SIX_HOURS_MS)) {
+          res.writeHead(429, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({
+            success: false,
+            error: 'You cannot reset your password right now. Please contact Admin or try again after some time.'
           }));
         }
 

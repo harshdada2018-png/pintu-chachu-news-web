@@ -188,11 +188,11 @@ export async function loginStaff(email, password) {
 /**
  * API: Step 1 - Send 5-Minute OTP for Journalist Application (Email Ownership Verification)
  */
-export async function sendRegistrationOtp({ name, email, password, phone, role }) {
+export async function sendRegistrationOtp({ name, email, password, phone, role, dob, parentName, parentEmail, parentConsent }) {
   const res = await fetch('/api/auth/register/send-otp', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name, email, password, phone, role })
+    body: JSON.stringify({ name, email, password, phone, role, dob, parentName, parentEmail, parentConsent })
   });
   return await res.json();
 }
@@ -200,11 +200,11 @@ export async function sendRegistrationOtp({ name, email, password, phone, role }
 /**
  * API: Step 2 - Verify Gmail OTP & Submit Application for Super Admin Approval
  */
-export async function verifyAndSubmitRegistration({ name, email, password, phone, role, otpCode }) {
+export async function verifyAndSubmitRegistration({ name, email, password, phone, role, dob, parentName, parentEmail, parentConsent, otpCode }) {
   const res = await fetch('/api/auth/register/verify-and-submit', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name, email, password, phone, role, otpCode })
+    body: JSON.stringify({ name, email, password, phone, role, dob, parentName, parentEmail, parentConsent, otpCode })
   });
   return await res.json();
 }

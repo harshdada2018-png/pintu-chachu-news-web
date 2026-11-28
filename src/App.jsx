@@ -2124,7 +2124,7 @@ export default function App() {
             <div>
               <img src="/logo.png" alt="PUBLIC SPARK Logo" style={{ height: '60px', width: 'auto', objectFit: 'contain', marginBottom: '0.75rem' }} />
               <p style={{ fontSize: '0.875rem', color: 'var(--text-muted)', maxWidth: '420px', lineHeight: '1.7', marginBottom: '1.25rem' }}>
-                पब्लिक स्पार्क आपको भ्रष्टाचार से संबंधित तथ्यात्मक खबरें, ज्योतिष, धर्म, पर्यटन आदि के बारे में संबंधित क्षेत्र के विशेषज्ञों के विचार और जानकारी उपलब्ध कराने का सशक्त माध्यम है।
+                {t('footerAbout', currentLanguage)}
               </p>
 
               {/* Official Social Media Channel Icons */}
@@ -2234,59 +2234,59 @@ export default function App() {
 
             <div>
               <h4 style={{ fontSize: '0.85rem', fontWeight: '900', textTransform: 'uppercase', color: 'var(--text-subtle)', marginBottom: '0.85rem', letterSpacing: '0.08em' }}>
-                मानक व नीतियां (Standards)
+                {t('footerStandardsTitle', currentLanguage)}
               </h4>
               <ul style={{ listStyle: 'none', fontSize: '0.875rem', color: 'var(--text-muted)', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
                 <li>
                   <button type="button" className="footer-nav-link" onClick={() => { setLegalModalTab('ethics'); setIsLegalModalOpen(true); }}>
-                    संपादकीय आचार संहिता (Ethics)
+                    {t('footerEthics', currentLanguage)}
                   </button>
                 </li>
                 <li>
                   <button type="button" className="footer-nav-link" onClick={() => { setLegalModalTab('accessibility'); setIsLegalModalOpen(true); }}>
-                    सुलभता व पाठक सहायता (Accessibility)
+                    {t('footerAccessibility', currentLanguage)}
                   </button>
                 </li>
                 <li>
                   <button type="button" className="footer-nav-link" onClick={() => { setLegalModalTab('advertise'); setIsLegalModalOpen(true); }}>
-                    विज्ञापन दें (Direct Sponsor)
+                    {t('footerAdvertise', currentLanguage)}
                   </button>
                 </li>
                 <li>
                   <button type="button" className="footer-nav-link" onClick={() => { setLegalModalTab('contact'); setIsLegalModalOpen(true); }}>
-                    शिकायत निवारण अधिकारी (IT Rules)
+                    {t('footerGrievanceOfficer', currentLanguage)}
                   </button>
                 </li>
                 <li>
                   <button type="button" className="footer-nav-link" style={{ color: 'var(--accent-crimson)', fontWeight: 800 }} onClick={() => setIsTipModalOpen(true)}>
-                    गुप्त सूचना / खबर भेजें (Send Tip)
+                    {t('footerSendTip', currentLanguage)}
                   </button>
                 </li>
               </ul>
             </div>
             <div>
               <h4 style={{ fontSize: '0.85rem', fontWeight: '900', textTransform: 'uppercase', color: 'var(--text-subtle)', marginBottom: '0.85rem', letterSpacing: '0.08em' }}>
-                विधिक व अनुपालन (Compliance)
+                {t('footerComplianceTitle', currentLanguage)}
               </h4>
               <ul style={{ listStyle: 'none', fontSize: '0.875rem', color: 'var(--text-muted)', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
                 <li>
                   <button type="button" className="footer-nav-link" onClick={() => { setLegalModalTab('terms'); setIsLegalModalOpen(true); }}>
-                    सेवा की शर्तें (Terms of Use)
+                    {t('footerTerms', currentLanguage)}
                   </button>
                 </li>
                 <li>
                   <button type="button" className="footer-nav-link" onClick={() => { setLegalModalTab('privacy'); setIsLegalModalOpen(true); }}>
-                    गोपनीयता नीति (Privacy Policy)
+                    {t('footerPrivacy', currentLanguage)}
                   </button>
                 </li>
                 <li>
                   <button type="button" className="footer-nav-link" onClick={() => { setLegalModalTab('cookies'); setIsLegalModalOpen(true); }}>
-                    डेटा व कुकी नियंत्रण (Do Not Sell Info)
+                    {t('footerCookies', currentLanguage)}
                   </button>
                 </li>
                 <li>
                   <button type="button" className="footer-nav-link" onClick={() => { setLegalModalTab('disclaimer'); setIsLegalModalOpen(true); }}>
-                    सुरक्षित आश्रय (Safe Harbor)
+                    {t('footerSafeHarbor', currentLanguage)}
                   </button>
                 </li>
               </ul>
@@ -2300,7 +2300,7 @@ export default function App() {
               className="footer-compliance-link"
               onClick={() => { setLegalModalTab('terms'); setIsLegalModalOpen(true); }}
             >
-              सेवा की शर्तें
+              {t('footerStripTerms', currentLanguage)}
             </button>
             <span className="footer-compliance-divider" aria-hidden="true">•</span>
 
@@ -2309,7 +2309,7 @@ export default function App() {
               className="footer-compliance-link"
               onClick={() => { setLegalModalTab('privacy'); setIsLegalModalOpen(true); }}
             >
-              गोपनीयता नीति
+              {t('footerStripPrivacy', currentLanguage)}
             </button>
             <span className="footer-compliance-divider" aria-hidden="true">•</span>
 
@@ -2318,7 +2318,7 @@ export default function App() {
               className="footer-compliance-link"
               onClick={() => { setLegalModalTab('cookies'); setIsLegalModalOpen(true); }}
             >
-              डेटा नियंत्रण (Do Not Sell Info)
+              {t('footerStripCookies', currentLanguage)}
             </button>
             <span className="footer-compliance-divider" aria-hidden="true">•</span>
 
@@ -2327,7 +2327,7 @@ export default function App() {
               className="footer-compliance-link"
               onClick={() => { setLegalModalTab('accessibility'); setIsLegalModalOpen(true); }}
             >
-              सुलभता व सहायता
+              {t('footerStripAccessibility', currentLanguage)}
             </button>
             <span className="footer-compliance-divider" aria-hidden="true">•</span>
 
@@ -2336,7 +2336,7 @@ export default function App() {
               className="footer-compliance-link"
               onClick={() => { setLegalModalTab('advertise'); setIsLegalModalOpen(true); }}
             >
-              विज्ञापन दें
+              {t('footerStripAdvertise', currentLanguage)}
             </button>
             <span className="footer-compliance-divider" aria-hidden="true">•</span>
 
@@ -2345,7 +2345,7 @@ export default function App() {
               className="footer-compliance-link"
               onClick={() => { setLegalModalTab('ethics'); setIsLegalModalOpen(true); }}
             >
-              संपादकीय आचार संहिता
+              {t('footerStripEthics', currentLanguage)}
             </button>
             <span className="footer-compliance-divider" aria-hidden="true">•</span>
 
@@ -2354,7 +2354,7 @@ export default function App() {
               className="footer-compliance-link"
               onClick={() => { setLegalModalTab('contact'); setIsLegalModalOpen(true); }}
             >
-              शिकायत निवारण (IT Rules 2021)
+              {t('footerStripGrievance', currentLanguage)}
             </button>
             <span className="footer-compliance-divider" aria-hidden="true">•</span>
 
@@ -2363,7 +2363,7 @@ export default function App() {
               className="footer-compliance-link"
               onClick={() => { setLegalModalTab('disclaimer'); setIsLegalModalOpen(true); }}
             >
-              सुरक्षित आश्रय अस्वीकरण
+              {t('footerStripDisclaimer', currentLanguage)}
             </button>
             <span className="footer-compliance-divider" aria-hidden="true">•</span>
 
@@ -2373,33 +2373,33 @@ export default function App() {
               style={{ color: 'var(--accent-crimson)', fontWeight: 800 }}
               onClick={() => setIsTipModalOpen(true)}
             >
-              गुप्त सूचना केंद्र (Send Tip)
+              {t('footerStripSendTip', currentLanguage)}
             </button>
           </nav>
 
           {/* Editorial, Regional & Safe Harbor Disclaimers (Task 38 Subtopic B) */}
           <div className="footer-editorial-disclaimer" role="note" aria-label="Editorial and Regional Disclaimers">
             <div>
-              <strong style={{ color: 'var(--text-main)' }}>संपादकीय एवं क्षेत्रीय अस्वीकरण:</strong> भ्रष्टाचार-विरोधी एवं जनसरोकार से जुड़ी खबरें आधिकारिक दस्तावेजों, आरटीआई (RTI) एवं प्रमाणित तथ्यों पर आधारित होती हैं। ज्योतिष, धर्म एवं पर्यटन विषयक सामग्री संबंधित क्षेत्र के विशेषज्ञों के निजी विचार व सांस्कृतिक जानकारी मात्र हैं, जिनका उद्देश्य केवल पाठक जागरूकता है।
+              <strong style={{ color: 'var(--text-main)' }}>{t('footerDisclaimerLabel', currentLanguage)}</strong> {t('footerDisclaimerBody', currentLanguage)}
             </div>
             <div className="footer-editorial-disclaimer-row">
-              <span>बाहरी वेबसाइटों की सामग्री के लिए पब्लिक स्पार्क उत्तरदायी नहीं है।</span>
+              <span>{t('footerExternalNote', currentLanguage)}</span>
               <button
                 type="button"
                 className="footer-safe-harbor-link"
                 onClick={() => { setLegalModalTab('disclaimer'); setIsLegalModalOpen(true); }}
               >
-                बाहरी लिंक्स के प्रति हमारी नीति पढ़ें
+                {t('footerExternalPolicy', currentLanguage)}
               </button>
               <span className="footer-compliance-divider" aria-hidden="true">|</span>
-              <span>संपादकीय संपर्क: <strong style={{ color: 'var(--text-main)' }}>publicspark.in@gmail.com</strong></span>
+              <span>{t('footerEditorialContact', currentLanguage)} <strong style={{ color: 'var(--text-main)' }}>publicspark.in@gmail.com</strong></span>
               <span className="footer-compliance-divider" aria-hidden="true">|</span>
               <button
                 type="button"
                 className="footer-safe-harbor-link"
                 onClick={() => { setLegalModalTab('contact'); setIsLegalModalOpen(true); }}
               >
-                शिकायत निवारण प्रकोष्ठ (IT Rules 2021)
+                {t('footerGrievanceCell', currentLanguage)}
               </button>
             </div>
           </div>
@@ -2415,31 +2415,8 @@ export default function App() {
             fontSize: '0.8rem', 
             color: 'var(--text-subtle)' 
           }}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-              <span>
-                © 2026 PublicSpark Newsroom Platform. सर्वाधिकार सुरक्षित • Built with precision for human journalism.
-              </span>
-              <a
-                href="https://domainexpanders.in"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="footer-nav-link"
-                style={{
-                  fontSize: '0.78rem',
-                  color: 'var(--text-muted)',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.25rem',
-                  minHeight: '32px',
-                  textDecoration: 'none',
-                  width: 'fit-content'
-                }}
-              >
-                <span>Designed &amp; Developed by</span>
-                <strong style={{ color: 'var(--text-main)', fontWeight: 700, letterSpacing: '0.02em', textDecoration: 'underline', textUnderlineOffset: '3px' }}>
-                  Domain Expanders
-                </strong>
-              </a>
+            <div>
+              {t('footerCopyright', currentLanguage)}
             </div>
             <div>
               <button
@@ -2473,6 +2450,41 @@ export default function App() {
                 <span>Staff & Editorial Portal</span>
               </button>
             </div>
+          </div>
+
+          <div style={{
+            marginTop: '1rem',
+            paddingTop: '0.85rem',
+            borderTop: '1px solid var(--border-light)',
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            textAlign: 'center'
+          }}>
+            <a
+              href="https://domainexpanders.in"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="footer-nav-link"
+              style={{
+                fontSize: '0.85rem',
+                fontWeight: 700,
+                color: 'var(--text-main)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexWrap: 'wrap',
+                gap: '0.3rem',
+                minHeight: '36px',
+                textDecoration: 'none',
+                letterSpacing: '0.015em'
+              }}
+            >
+              <span>Designed &amp; Developed by</span>
+              <strong style={{ color: 'var(--accent-crimson)', fontWeight: 800, textDecoration: 'underline', textUnderlineOffset: '3px' }}>
+                Domain Expanders
+              </strong>
+            </a>
           </div>
         </div>
       </footer>

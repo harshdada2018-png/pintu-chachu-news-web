@@ -3,6 +3,15 @@
  * Serves all /api/* routes natively on Cloudflare Edge backed by Cloudflare D1 SQLite (env.DB).
  */
 
+import {
+  generateBase32Secret,
+  verifyTOTP,
+  generateRecoveryCodes,
+  verifyAndBurnRecoveryCode,
+  generateTotpUri,
+  generateQrSvg
+} from '../../server/services/totpService.js';
+
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
@@ -190,6 +199,33 @@ async function createSessionToken(staff, secret) {
   return `psk1_${toBase64Url(payloadStr)}.${sig}`;
 }
 
+async function createTemp2faTokenEdge(staff, secret) {
+  const payloadStr = JSON.stringify({
+    id: staff.id,
+    email: staff.email,
+    role: staff.role,
+    ts: Date.now()
+  });
+  const sig = await hmacHex(secret, payloadStr);
+  return `psk2fa_${toBase64Url(payloadStr)}.${sig}`;
+}
+
+async function verifyTemp2faTokenEdge(token, secret) {
+  if (!token || typeof token !== 'string' || !token.startsWith('psk2fa_')) return null;
+  try {
+    const [b64, sig] = token.slice(7).split('.');
+    if (!b64 || !sig) return null;
+    const payloadStr = fromBase64Url(b64);
+    const expected = await hmacHex(secret, payloadStr);
+    if (!timingSafeEqualStr(sig, expected)) return null;
+    const payload = JSON.parse(payloadStr);
+    if (!payload?.ts || Date.now() - Number(payload.ts) > 5 * 60 * 1000) return null;
+    return payload;
+  } catch (_e) {
+    return null;
+  }
+}
+
 async function verifySessionToken(token, secret) {
   if (!token || typeof token !== 'string' || !token.startsWith('psk1_')) return null;
   try {
@@ -223,11 +259,11 @@ function timingSafeEqualStr(a, b) {
 }
 
 async function sendBrevoEmailEdge(env, toEmail, subject, htmlContent) {
-  const apiKey = env.BREVO_API_KEY;
+  const apiKey = String(env.BREVO_API_KEY || '').trim();
   if (!apiKey) {
     throw new Error('BREVO_API_KEY is not configured in Cloudflare Variables.');
   }
-  const senderEmail = env.SENDER_EMAIL || 'publicspark267@gmail.com';
+  const senderEmail = String(env.SENDER_EMAIL || 'publicspark267@gmail.com').trim();
   const res = await fetch('https://api.brevo.com/v3/smtp/email', {
     method: 'POST',
     headers: {
@@ -1109,6 +1145,17 @@ export async function onRequest(context) {
         return jsonResponse({ success: false, error: 'Invalid email or password.' }, 401);
       }
       const secret = env.STAFF_AUTH_SECRET || 'publicspark_fallback_edge_secret';
+      if (staff.twoFactorEnabled && staff.twoFactorSecret) {
+        const tempToken = await createTemp2faTokenEdge(staff, secret);
+        return jsonResponse({
+          success: true,
+          requires2FA: true,
+          tempToken,
+          email: staff.email,
+          role: staff.role,
+          message: 'Enter your 6-digit Google Authenticator code.'
+        });
+      }
       const token = await createSessionToken(staff, secret);
       return jsonResponse({
         success: true,
@@ -1120,8 +1167,41 @@ export async function onRequest(context) {
       });
     }
 
+function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) {
+  const cleanDob = String(dob || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDob)) {
+    return { valid: false, error: 'Valid Date of Birth (YYYY-MM-DD) is required.' };
+  }
+  const birth = new Date(`${cleanDob}T00:00:00Z`);
+  if (Number.isNaN(birth.getTime())) {
+    return { valid: false, error: 'Invalid Date of Birth.' };
+  }
+  const now = new Date();
+  let age = now.getUTCFullYear() - birth.getUTCFullYear();
+  const m = now.getUTCMonth() - birth.getUTCMonth();
+  if (m < 0 || (m === 0 && now.getUTCDate() < birth.getUTCDate())) {
+    age -= 1;
+  }
+  if (age < 0 || age > 120) {
+    return { valid: false, error: 'Please enter a valid Date of Birth.' };
+  }
+  const isMinor = age < 18;
+  if (isMinor) {
+    const pName = String(parentName || '').trim();
+    const pEmail = String(parentEmail || '').trim().toLowerCase();
+    if (pName.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(pEmail) || !parentConsent) {
+      return {
+        valid: false,
+        error: 'Applicants under 18 years require Parent/Guardian full name, valid email, and consent confirmation.'
+      };
+    }
+    return { valid: true, dob: cleanDob, age, isMinor: true, parentName: pName, parentEmail: pEmail, parentConsent: true };
+  }
+  return { valid: true, dob: cleanDob, age, isMinor: false, parentName: '', parentEmail: '', parentConsent: false };
+}
+
     if (request.method === 'POST' && path === '/api/auth/register/send-otp') {
-      const { name, email, password, role } = await request.json();
+      const { name, email, password, role, dob, parentName, parentEmail, parentConsent } = await request.json();
       const cleanEmail = String(email || '').trim().toLowerCase();
       if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
         return jsonResponse({ success: false, error: 'Valid email address is required.' }, 400);
@@ -1131,6 +1211,10 @@ export async function onRequest(context) {
       }
       if (!password || String(password).length < 6) {
         return jsonResponse({ success: false, error: 'Password must be at least 6 characters.' }, 400);
+      }
+      const dobCheck = validateDobAndConsent({ dob, parentName, parentEmail, parentConsent });
+      if (!dobCheck.valid) {
+        return jsonResponse({ success: false, error: dobCheck.error }, 400);
       }
       const staffList = await getKv(db, 'staff', []);
       if (staffList.some(s => String(s.email || '').toLowerCase() === cleanEmail)) {
@@ -1153,8 +1237,12 @@ export async function onRequest(context) {
     }
 
     if (request.method === 'POST' && path === '/api/auth/register/verify-and-submit') {
-      const { name, email, password, phone, role, otpCode } = await request.json();
+      const { name, email, password, phone, role, dob, parentName, parentEmail, parentConsent, otpCode } = await request.json();
       const cleanEmail = String(email || '').trim().toLowerCase();
+      const dobCheck = validateDobAndConsent({ dob, parentName, parentEmail, parentConsent });
+      if (!dobCheck.valid) {
+        return jsonResponse({ success: false, error: dobCheck.error }, 400);
+      }
       const otpRecord = await getKv(db, `otp_reg_${cleanEmail}`, null);
       if (!otpRecord || Date.now() > otpRecord.expiresAt || !timingSafeEqualStr(otpRecord.otp, String(otpCode || '').trim())) {
         return jsonResponse({ success: false, error: 'Invalid or expired OTP code.' }, 400);
@@ -1171,6 +1259,11 @@ export async function onRequest(context) {
         email: cleanEmail,
         phone: String(phone || '').trim(),
         role: allowedRole,
+        dob: dobCheck.dob,
+        isMinor: dobCheck.isMinor,
+        parentConsent: dobCheck.parentConsent,
+        parentName: dobCheck.parentName,
+        parentEmail: dobCheck.parentEmail,
         status: 'pending',
         passwordHash: hash,
         passwordSalt: salt,
@@ -1189,6 +1282,13 @@ export async function onRequest(context) {
       const staff = staffList.find(s => String(s.email || '').toLowerCase() === cleanEmail && !s.stealth);
       if (!staff) {
         return jsonResponse({ success: true, message: 'If this email is registered, a 5-minute OTP has been sent.' });
+      }
+      const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
+      if (staff.lastPasswordResetAt && (Date.now() - new Date(staff.lastPasswordResetAt).getTime() < SIX_HOURS_MS)) {
+        return jsonResponse({
+          success: false,
+          error: 'You cannot reset your password right now. Please contact Admin or try again after some time.'
+        }, 429);
       }
       const existingPwdOtp = await getKv(db, `otp_pwd_${cleanEmail}`, null);
       if (existingPwdOtp && existingPwdOtp.sentAt && Date.now() - existingPwdOtp.sentAt < 60 * 1000) {
@@ -1232,10 +1332,18 @@ export async function onRequest(context) {
       const staffList = await getKv(db, 'staff', []);
       const target = staffList.find(s => String(s.email || '').toLowerCase() === cleanEmail);
       if (!target) return jsonResponse({ success: false, error: 'Account not found.' }, 404);
+      const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
+      if (target.lastPasswordResetAt && (Date.now() - new Date(target.lastPasswordResetAt).getTime() < SIX_HOURS_MS)) {
+        return jsonResponse({
+          success: false,
+          error: 'You cannot reset your password right now. Please contact Admin or try again after some time.'
+        }, 429);
+      }
       const { hash, salt } = await hashPasswordEdge(newPassword);
       target.passwordHash = hash;
       target.passwordSalt = salt;
-      target.updatedAt = new Date().toISOString();
+      target.lastPasswordResetAt = new Date().toISOString();
+      target.updatedAt = target.lastPasswordResetAt;
       await setKv(db, 'staff', staffList);
       await deleteKv(db, `reset_tok_${cleanEmail}`);
       return jsonResponse({ success: true, message: 'Password reset successful. Please login.' });
@@ -1246,7 +1354,157 @@ export async function onRequest(context) {
     }
 
     if (request.method === 'GET' && path === '/api/auth/2fa/status') {
-      return jsonResponse({ success: true, enabled: false, remainingRecoveryCodes: 0 });
+      const session = await getAuthSession(request, env);
+      if (!session || !['admin', 'developer'].includes(session.role)) {
+        return jsonResponse({ success: false, error: 'Unauthorized: Admin or Developer privileges required.' }, session ? 403 : 401);
+      }
+      const staffList = await getKv(db, 'staff', []);
+      const staff = staffList.find(s => String(s.email || '').toLowerCase() === String(session.email || '').toLowerCase());
+      if (!staff) {
+        return jsonResponse({ success: false, error: 'Staff member not found.' }, 404);
+      }
+      return jsonResponse({
+        success: true,
+        enabled: !!staff.twoFactorEnabled,
+        remainingRecoveryCodes: Array.isArray(staff.twoFactorRecoveryCodes) ? staff.twoFactorRecoveryCodes.length : 0,
+        activatedAt: staff.twoFactorActivatedAt || null
+      });
+    }
+
+    if (request.method === 'POST' && path === '/api/auth/2fa/setup') {
+      const session = await getAuthSession(request, env);
+      if (!session || !['admin', 'developer'].includes(session.role)) {
+        return jsonResponse({ success: false, error: 'Unauthorized: Admin or Developer privileges required.' }, session ? 403 : 401);
+      }
+      const cleanEmail = String(session.email || '').toLowerCase().trim();
+      const staffList = await getKv(db, 'staff', []);
+      const staff = staffList.find(s => String(s.email || '').toLowerCase() === cleanEmail);
+      if (!staff) {
+        return jsonResponse({ success: false, error: 'Staff member not found.' }, 404);
+      }
+      const secret2fa = generateBase32Secret(20);
+      const uri = generateTotpUri({ secret: secret2fa, issuer: 'PublicSpark', accountName: staff.email });
+      const qrSvg = generateQrSvg(uri, 240);
+      const { plainCodes, hashedCodes } = generateRecoveryCodes(10);
+      await setKv(db, `pending_2fa_${cleanEmail}`, {
+        secret: secret2fa,
+        recoveryCodeHashes: hashedCodes,
+        expiresAt: Date.now() + 10 * 60 * 1000
+      });
+      return jsonResponse({
+        success: true,
+        secret: secret2fa,
+        uri,
+        qrSvg,
+        recoveryCodes: plainCodes,
+        accountName: staff.email,
+        issuer: 'PublicSpark'
+      });
+    }
+
+    if (request.method === 'POST' && path === '/api/auth/2fa/confirm-setup') {
+      const session = await getAuthSession(request, env);
+      if (!session || !['admin', 'developer'].includes(session.role)) {
+        return jsonResponse({ success: false, error: 'Unauthorized: Admin or Developer privileges required.' }, session ? 403 : 401);
+      }
+      const { code } = await request.json().catch(() => ({}));
+      const cleanCode = String(code || '').replace(/\s+/g, '');
+      if (!/^\d{6}$/.test(cleanCode)) {
+        return jsonResponse({ success: false, error: '6-digit confirmation code is required.' }, 400);
+      }
+      const cleanEmail = String(session.email || '').toLowerCase().trim();
+      const pending = await getKv(db, `pending_2fa_${cleanEmail}`, null);
+      if (!pending || Date.now() > Number(pending.expiresAt || 0)) {
+        await deleteKv(db, `pending_2fa_${cleanEmail}`);
+        return jsonResponse({ success: false, error: '2FA setup session expired (10-minute limit). Please start setup again.' }, 400);
+      }
+      if (!verifyTOTP(pending.secret, cleanCode)) {
+        return jsonResponse({ success: false, error: 'Invalid 6-digit Authenticator code. Check your device time and try again.' }, 400);
+      }
+      const staffList = await getKv(db, 'staff', []);
+      const idx = staffList.findIndex(s => String(s.email || '').toLowerCase() === cleanEmail);
+      if (idx === -1) {
+        return jsonResponse({ success: false, error: 'Staff member not found.' }, 404);
+      }
+      const nowIso = new Date().toISOString();
+      staffList[idx].twoFactorEnabled = true;
+      staffList[idx].twoFactorSecret = pending.secret;
+      staffList[idx].twoFactorRecoveryCodes = pending.recoveryCodeHashes;
+      staffList[idx].twoFactorActivatedAt = nowIso;
+      staffList[idx].updatedAt = nowIso;
+      await setKv(db, 'staff', staffList);
+      await deleteKv(db, `pending_2fa_${cleanEmail}`);
+      return jsonResponse({
+        success: true,
+        message: 'Google Authenticator 2FA successfully activated.',
+        activatedAt: nowIso,
+        remainingRecoveryCodes: staffList[idx].twoFactorRecoveryCodes.length
+      });
+    }
+
+    if (request.method === 'POST' && path === '/api/auth/2fa/verify-login') {
+      const { tempToken, code, isRecoveryCode } = await request.json().catch(() => ({}));
+      const cleanCode = String(code || '').trim();
+      if (!tempToken || !cleanCode) {
+        return jsonResponse({
+          success: false,
+          error: isRecoveryCode ? 'Emergency recovery code is required.' : '6-digit Authenticator code is required.'
+        }, 400);
+      }
+      const secret = env.STAFF_AUTH_SECRET || 'publicspark_fallback_edge_secret';
+      const tokenData = await verifyTemp2faTokenEdge(tempToken, secret);
+      if (!tokenData) {
+        return jsonResponse({
+          success: false,
+          error: '2FA session has expired (5-minute limit exceeded). Please log in with your password again.',
+          expired: true
+        }, 401);
+      }
+      const cleanEmail = String(tokenData.email || '').toLowerCase().trim();
+      const attemptKey = `t2fa_att_${cleanEmail}`;
+      const att = await getKv(db, attemptKey, { count: 0, expiresAt: Date.now() + 5 * 60 * 1000 });
+      if (att.count >= 5 && Date.now() < att.expiresAt) {
+        return jsonResponse({
+          success: false,
+          error: 'Too many failed 2FA attempts. Please log in with your password again.',
+          expired: true
+        }, 401);
+      }
+      const staffList = await getKv(db, 'staff', []);
+      const idx = staffList.findIndex(s => String(s.email || '').toLowerCase() === cleanEmail);
+      const staff = idx !== -1 ? staffList[idx] : null;
+      if (!staff || staff.status !== 'active' || !staff.twoFactorEnabled || !staff.twoFactorSecret) {
+        return jsonResponse({ success: false, error: '2FA is not active for this account.' }, 400);
+      }
+      let verified = false;
+      if (isRecoveryCode) {
+        const recResult = verifyAndBurnRecoveryCode(cleanCode, staff.twoFactorRecoveryCodes || []);
+        if (recResult && recResult.valid) {
+          verified = true;
+          staffList[idx].twoFactorRecoveryCodes = recResult.remainingHashes;
+          staffList[idx].updatedAt = new Date().toISOString();
+          await setKv(db, 'staff', staffList);
+        }
+      } else {
+        verified = verifyTOTP(staff.twoFactorSecret, cleanCode);
+      }
+      if (!verified) {
+        await setKv(db, attemptKey, { count: (att.count || 0) + 1, expiresAt: Date.now() + 5 * 60 * 1000 });
+        return jsonResponse({
+          success: false,
+          error: isRecoveryCode ? 'Invalid or already used recovery code.' : 'Invalid 6-digit Authenticator code.'
+        }, 400);
+      }
+      await deleteKv(db, attemptKey);
+      const token = await createSessionToken(staff, secret);
+      return jsonResponse({
+        success: true,
+        token,
+        role: staff.role,
+        name: staff.name,
+        email: staff.email,
+        staff: { id: staff.id, name: staff.name, email: staff.email, role: staff.role }
+      });
     }
 
     if (request.method === 'GET' && path === '/api/staff') {
@@ -1968,14 +2226,56 @@ export async function onRequest(context) {
         const artCount = await db.prepare('SELECT COUNT(*) as c FROM articles').first();
         const catCount = await db.prepare('SELECT COUNT(*) as c FROM categories').first();
         const trCount = await db.prepare('SELECT COUNT(*) as c FROM translations').first();
+        const kvCount = await db.prepare('SELECT COUNT(*) as c FROM kv_store').first().catch(() => ({ c: 0 }));
+        const edgeBackups = await getKv(db, 'edge_backup_log', []);
         let audTotal = 0;
+        const shardFiles = [];
         for (const t of getAudioShardTargets(env)) {
           const c = await t.db.prepare('SELECT COUNT(*) as c FROM audio_cache').first().catch(() => ({ c: 0 }));
-          audTotal += (c?.c || 0);
+          const cnt = c?.c || 0;
+          audTotal += cnt;
+          shardFiles.push({
+            file: `D1 Audio Shard (${t.label})`,
+            exists: true,
+            valid: true,
+            records: cnt,
+            sizeKb: 0
+          });
         }
+        const tableFiles = [
+          { file: 'D1 Master: articles', exists: true, valid: true, records: artCount?.c || 0, sizeKb: 0 },
+          { file: 'D1 Master: categories', exists: true, valid: true, records: catCount?.c || 0, sizeKb: 0 },
+          { file: 'D1 Master: translations', exists: true, valid: true, records: trCount?.c || 0, sizeKb: 0 },
+          { file: 'D1 Master: kv_store', exists: true, valid: true, records: kvCount?.c || 0, sizeKb: 0 },
+          ...shardFiles
+        ];
         return jsonResponse({
           success: true,
           runtime: 'Cloudflare Pages Functions + D1',
+          system: {
+            uptimePretty: 'Cloudflare Edge (24x7)',
+            nodeVersion: 'V8 Isolate (nodejs_compat)',
+            platform: 'Cloudflare Pages',
+            pid: 'EDGE',
+            memory: {
+              heapUsedFormatted: 'Edge Managed',
+              heapTotalFormatted: '128 MB Isolate',
+              rssFormatted: 'Serverless'
+            }
+          },
+          security: {
+            activeLoginLocks: 0,
+            totalTrackedLoginIps: 0,
+            totalTrackedOtpIps: 0
+          },
+          database: {
+            allValid: true,
+            totalFiles: tableFiles.length,
+            files: tableFiles
+          },
+          backups: {
+            totalBackups: Array.isArray(edgeBackups) ? edgeBackups.length : 0
+          },
           bindings: {
             db: !!env.DB,
             dbAudioHi: !!env.DB_AUDIO_HI,

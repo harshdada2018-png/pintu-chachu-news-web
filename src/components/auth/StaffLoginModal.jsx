@@ -30,8 +30,27 @@ export default function StaffLoginModal({ isOpen, onClose, onLoginSuccess }) {
   const [regPassword, setRegPassword] = useState('');
   const [regPhone, setRegPhone] = useState('');
   const [regRole, setRegRole] = useState('reporter');
+  const [regDob, setRegDob] = useState('');
+  const [regParentName, setRegParentName] = useState('');
+  const [regParentEmail, setRegParentEmail] = useState('');
+  const [regParentConsent, setRegParentConsent] = useState(false);
   const [regOtpCode, setRegOtpCode] = useState('');
   const [regDevOtpPreview, setRegDevOtpPreview] = useState('');
+
+  const calculateAge = (dobStr) => {
+    if (!dobStr) return null;
+    const birth = new Date(`${dobStr}T00:00:00Z`);
+    if (Number.isNaN(birth.getTime())) return null;
+    const now = new Date();
+    let age = now.getUTCFullYear() - birth.getUTCFullYear();
+    const m = now.getUTCMonth() - birth.getUTCMonth();
+    if (m < 0 || (m === 0 && now.getUTCDate() < birth.getUTCDate())) {
+      age -= 1;
+    }
+    return age;
+  };
+  const regAge = calculateAge(regDob);
+  const isMinorApplicant = regAge !== null && regAge >= 0 && regAge < 18;
 
   // Forgot Password / OTP State
   const [forgotEmail, setForgotEmail] = useState('');
@@ -200,9 +219,19 @@ export default function StaffLoginModal({ isOpen, onClose, onLoginSuccess }) {
     const candidatePhone = regPhone.trim();
     const candidateRole = regRole;
 
-    if (!candidateName || !candidateEmail || !candidatePass) {
-      setErrorMessage('Please fill in your full name, email, and security password.');
+    if (!candidateName || !candidateEmail || !candidatePass || !regDob) {
+      setErrorMessage('Please fill in your full name, email, date of birth, and security password.');
       return;
+    }
+    if (regAge === null || regAge < 0 || regAge > 120) {
+      setErrorMessage('Please enter a valid Date of Birth.');
+      return;
+    }
+    if (isMinorApplicant) {
+      if (!regParentName.trim() || !regParentEmail.trim() || !regParentConsent) {
+        setErrorMessage('Applicants under 18 require Parent/Guardian name, email, and consent confirmation.');
+        return;
+      }
     }
     if (candidatePass.length < 6) {
       setErrorMessage('Password must be at least 6 characters long.');
@@ -219,7 +248,11 @@ export default function StaffLoginModal({ isOpen, onClose, onLoginSuccess }) {
         email: candidateEmail,
         password: candidatePass,
         phone: candidatePhone,
-        role: candidateRole
+        role: candidateRole,
+        dob: regDob,
+        parentName: isMinorApplicant ? regParentName.trim() : '',
+        parentEmail: isMinorApplicant ? regParentEmail.trim() : '',
+        parentConsent: isMinorApplicant ? regParentConsent : false
       });
 
       if (result.success) {
@@ -262,6 +295,10 @@ export default function StaffLoginModal({ isOpen, onClose, onLoginSuccess }) {
         password: regPassword.trim(),
         phone: regPhone.trim(),
         role: regRole,
+        dob: regDob,
+        parentName: isMinorApplicant ? regParentName.trim() : '',
+        parentEmail: isMinorApplicant ? regParentEmail.trim() : '',
+        parentConsent: isMinorApplicant ? regParentConsent : false,
         otpCode: regOtpCode.trim()
       });
 
@@ -714,6 +751,69 @@ export default function StaffLoginModal({ isOpen, onClose, onLoginSuccess }) {
                 </select>
               </div>
             </div>
+
+            <div className="staff-portal-form-group">
+              <label className="staff-portal-form-label">Date of Birth (Age Verification)</label>
+              <input
+                type="date"
+                value={regDob}
+                max={new Date().toISOString().slice(0, 10)}
+                onChange={(e) => setRegDob(e.target.value)}
+                required
+                className="staff-portal-input no-icon"
+              />
+            </div>
+
+            {isMinorApplicant && (
+              <div style={{
+                background: 'rgba(184, 29, 19, 0.06)',
+                border: '1px solid rgba(184, 29, 19, 0.28)',
+                borderRadius: 'var(--radius-sm, 6px)',
+                padding: '0.9rem',
+                marginBottom: '1.15rem',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.75rem'
+              }}>
+                <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--accent-crimson)' }}>
+                  Parental / Guardian Consent Required (Under 18 Years)
+                </div>
+                <div>
+                  <label className="staff-portal-form-label">Parent / Guardian Full Name</label>
+                  <input
+                    type="text"
+                    value={regParentName}
+                    onChange={(e) => setRegParentName(e.target.value)}
+                    placeholder="e.g. Rajesh Sharma"
+                    required
+                    className="staff-portal-input no-icon"
+                  />
+                </div>
+                <div>
+                  <label className="staff-portal-form-label">Parent / Guardian Email</label>
+                  <input
+                    type="email"
+                    value={regParentEmail}
+                    onChange={(e) => setRegParentEmail(e.target.value)}
+                    placeholder="parent@example.com"
+                    required
+                    className="staff-portal-input no-icon"
+                  />
+                </div>
+                <label style={{ display: 'flex', alignItems: 'flex-start', gap: '0.55rem', fontSize: '0.78rem', color: 'var(--text-main)', cursor: 'pointer', lineHeight: 1.45 }}>
+                  <input
+                    type="checkbox"
+                    checked={regParentConsent}
+                    onChange={(e) => setRegParentConsent(e.target.checked)}
+                    required
+                    style={{ marginTop: '2px', width: '16px', height: '16px', flexShrink: 0 }}
+                  />
+                  <span>
+                    I confirm that my Parent / Legal Guardian has reviewed and consented to this newsroom registration on my behalf.
+                  </span>
+                </label>
+              </div>
+            )}
 
             <button
               type="submit"

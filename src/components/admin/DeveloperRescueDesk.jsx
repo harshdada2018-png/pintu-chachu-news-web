@@ -424,7 +424,7 @@ export default function DeveloperRescueDesk({ onShowToast }) {
             <Server size={16} color="var(--accent-crimson)" />
           </div>
           <div style={{ fontSize: '1.4rem', fontWeight: '900', color: 'var(--text-main)', lineHeight: 1 }}>
-            {diagnostics ? diagnostics.system.uptimePretty : '...'}
+            {diagnostics?.system?.uptimePretty || '...'}
           </div>
           <div style={{ fontSize: '0.75rem', color: 'var(--text-subtle)', display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
             <span>Node: <strong>{diagnostics?.system?.nodeVersion || 'Node.js'}</strong> ({diagnostics?.system?.platform || 'os'})</span>

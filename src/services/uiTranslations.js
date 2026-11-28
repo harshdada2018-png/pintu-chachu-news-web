@@ -1299,14 +1299,174 @@ export const UI_TRANSLATIONS = {
   }
 };
 
+export const FOOTER_TRANSLATIONS = {
+  hi: {
+    footerAbout: 'पब्लिक स्पार्क आपको भ्रष्टाचार से संबंधित तथ्यात्मक खबरें, ज्योतिष, धर्म, पर्यटन आदि के बारे में संबंधित क्षेत्र के विशेषज्ञों के विचार और जानकारी उपलब्ध कराने का सशक्त माध्यम है।',
+    footerStandardsTitle: 'मानक व नीतियां (Standards)',
+    footerEthics: 'संपादकीय आचार संहिता (Ethics)',
+    footerAccessibility: 'सुलभता व पाठक सहायता (Accessibility)',
+    footerAdvertise: 'विज्ञापन दें (Direct Sponsor)',
+    footerGrievanceOfficer: 'शिकायत निवारण अधिकारी (IT Rules)',
+    footerSendTip: 'गुप्त सूचना / खबर भेजें (Send Tip)',
+    footerComplianceTitle: 'विधिक व अनुपालन (Compliance)',
+    footerTerms: 'सेवा की शर्तें (Terms of Use)',
+    footerPrivacy: 'गोपनीयता नीति (Privacy Policy)',
+    footerCookies: 'डेटा व कुकी नियंत्रण (Do Not Sell Info)',
+    footerSafeHarbor: 'सुरक्षित आश्रय (Safe Harbor)',
+    footerStripTerms: 'सेवा की शर्तें',
+    footerStripPrivacy: 'गोपनीयता नीति',
+    footerStripCookies: 'डेटा नियंत्रण (Do Not Sell Info)',
+    footerStripAccessibility: 'सुलभता व सहायता',
+    footerStripAdvertise: 'विज्ञापन दें',
+    footerStripEthics: 'संपादकीय आचार संहिता',
+    footerStripGrievance: 'शिकायत निवारण (IT Rules 2021)',
+    footerStripDisclaimer: 'सुरक्षित आश्रय अस्वीकरण',
+    footerStripSendTip: 'गुप्त सूचना केंद्र (Send Tip)',
+    footerDisclaimerLabel: 'संपादकीय एवं क्षेत्रीय अस्वीकरण:',
+    footerDisclaimerBody: 'भ्रष्टाचार-विरोधी एवं जनसरोकार से जुड़ी खबरें आधिकारिक दस्तावेजों, आरटीआई (RTI) एवं प्रमाणित तथ्यों पर आधारित होती हैं। ज्योतिष, धर्म एवं पर्यटन विषयक सामग्री संबंधित क्षेत्र के विशेषज्ञों के निजी विचार व सांस्कृतिक जानकारी मात्र हैं, जिनका उद्देश्य केवल पाठक जागरूकता है।',
+    footerExternalNote: 'बाहरी वेबसाइटों की सामग्री के लिए पब्लिक स्पार्क उत्तरदायी नहीं है।',
+    footerExternalPolicy: 'बाहरी लिंक्स के प्रति हमारी नीति पढ़ें',
+    footerEditorialContact: 'संपादकीय संपर्क:',
+    footerGrievanceCell: 'शिकायत निवारण प्रकोष्ठ (IT Rules 2021)',
+    footerCopyright: '© 2026 PublicSpark Newsroom Platform. सर्वाधिकार सुरक्षित • Built with precision for human journalism.'
+  },
+  en: {
+    footerAbout: 'PublicSpark is a dedicated platform delivering factual anti-corruption reporting alongside expert perspectives and cultural insights on astrology, religion, tourism, and public interest.',
+    footerStandardsTitle: 'Standards & Policies',
+    footerEthics: 'Editorial Code of Ethics',
+    footerAccessibility: 'Accessibility & Reader Help',
+    footerAdvertise: 'Advertise (Direct Sponsor)',
+    footerGrievanceOfficer: 'Grievance Officer (IT Rules)',
+    footerSendTip: 'Send Confidential Tip',
+    footerComplianceTitle: 'Legal & Compliance',
+    footerTerms: 'Terms of Use',
+    footerPrivacy: 'Privacy Policy',
+    footerCookies: 'Data & Cookie Control (Do Not Sell Info)',
+    footerSafeHarbor: 'Safe Harbor Disclaimer',
+    footerStripTerms: 'Terms of Use',
+    footerStripPrivacy: 'Privacy Policy',
+    footerStripCookies: 'Data Control (Do Not Sell Info)',
+    footerStripAccessibility: 'Accessibility & Help',
+    footerStripAdvertise: 'Advertise',
+    footerStripEthics: 'Editorial Ethics',
+    footerStripGrievance: 'Grievance Redressal (IT Rules 2021)',
+    footerStripDisclaimer: 'Safe Harbor Disclaimer',
+    footerStripSendTip: 'Confidential Tip Desk',
+    footerDisclaimerLabel: 'Editorial & Regional Disclaimer:',
+    footerDisclaimerBody: 'Anti-corruption and public-interest reports are based on official records, RTI filings, and verified facts. Astrology, religion, and tourism content reflects the personal views and cultural insights of subject specialists solely for reader awareness.',
+    footerExternalNote: 'PublicSpark is not responsible for the content of external websites.',
+    footerExternalPolicy: 'Read our policy on external links',
+    footerEditorialContact: 'Editorial Contact:',
+    footerGrievanceCell: 'Grievance Redressal Cell (IT Rules 2021)',
+    footerCopyright: '© 2026 PublicSpark Newsroom Platform. All Rights Reserved • Built with precision for human journalism.'
+  },
+  bn: {
+    footerAbout: 'পাবলিক স্পার্ক দুর্নীতি-বিরোধী তথ্যনির্ভর সংবাদ এবং জ্যোতিষ, ধর্ম, পর্যটন ও জনস্বার্থ বিষয়ক বিশেষজ্ঞ মতামত পরিবেশনের একটি নির্ভরযোগ্য মাধ্যম।',
+    footerStandardsTitle: 'মানদণ্ড ও নীতিমালা',
+    footerEthics: 'সম্পাদকীয় নীতিমালা',
+    footerAccessibility: 'সহজলভ্যতা ও পাঠক সহায়তা',
+    footerAdvertise: 'বিজ্ঞাপন দিন',
+    footerGrievanceOfficer: 'অভিযোগ নিষ্পত্তি কর্মকর্তা (IT Rules)',
+    footerSendTip: 'গোপন তথ্য পাঠান',
+    footerComplianceTitle: 'আইনি ও অনুপালন',
+    footerTerms: 'ব্যবহারের শর্তাবলী',
+    footerPrivacy: 'গোপনীয়তা নীতি',
+    footerCookies: 'তথ্য ও কুকি নিয়ন্ত্রণ',
+    footerSafeHarbor: 'সেফ হারবার ডিসক্লেইমার',
+    footerStripTerms: 'ব্যবহারের শর্তাবলী',
+    footerStripPrivacy: 'গোপনীয়তা নীতি',
+    footerStripCookies: 'তথ্য নিয়ন্ত্রণ',
+    footerStripAccessibility: 'সহায়তা',
+    footerStripAdvertise: 'বিজ্ঞাপন',
+    footerStripEthics: 'সম্পাদকীয় নীতিমালা',
+    footerStripGrievance: 'অভিযোগ নিষ্পত্তি (IT Rules 2021)',
+    footerStripDisclaimer: 'সেফ হারবার ডিসক্লেইমার',
+    footerStripSendTip: 'গোপন তথ্য কেন্দ্র',
+    footerDisclaimerLabel: 'সম্পাদকীয় ও আঞ্চলিক দাবিত্যাগ:',
+    footerDisclaimerBody: 'দুর্নীতি-বিরোধী ও জনস্বার্থমূলক প্রতিবেদন সরকারি নথি, আরটিআই (RTI) এবং যাচাইকৃত তথ্যের ওপর ভিত্তি করে প্রকাশিত। জ্যোতিষ, ধর্ম ও পর্যটন বিষয়ক লেখা সংশ্লিষ্ট বিশেষজ্ঞদের ব্যক্তিগত মতামত ও সাংস্কৃতিক তথ্য মাত্র।',
+    footerExternalNote: 'বাহ্যিক ওয়েবসাইটের বিষয়বস্তুর জন্য পাবলিক স্পার্ক দায়ী নয়।',
+    footerExternalPolicy: 'বাহ্যিক লিংক সংক্রান্ত নীতি পড়ুন',
+    footerEditorialContact: 'সম্পাদকীয় যোগাযোগ:',
+    footerGrievanceCell: 'অভিযোগ নিষ্পত্তি সেল (IT Rules 2021)',
+    footerCopyright: '© 2026 PublicSpark Newsroom Platform. সর্বস্বত্ব সংরক্ষিত • Built with precision for human journalism.'
+  },
+  mr: {
+    footerAbout: 'पब्लिक स्पार्क हे भ्रष्टाचारविरोधी तथ्यपूर्ण बातम्या तसेच ज्योतिष, धर्म, पर्यटन आणि जनहिताच्या विषयांवरील तज्ज्ञांचे विचार व माहिती देणारे सशक्त माध्यम आहे.',
+    footerStandardsTitle: 'मानके व धोरणे',
+    footerEthics: 'संपादकीय आचारसंहिता',
+    footerAccessibility: 'सुलभता व वाचक सहाय्य',
+    footerAdvertise: 'जाहिरात द्या',
+    footerGrievanceOfficer: 'तक्रार निवारण अधिकारी (IT Rules)',
+    footerSendTip: 'गोपनीय माहिती पाठवा',
+    footerComplianceTitle: 'कायदेशीर व अनुपालन',
+    footerTerms: 'वापराच्या अटी',
+    footerPrivacy: 'गोपनीयता धोरण',
+    footerCookies: 'डेटा व कुकी नियंत्रण',
+    footerSafeHarbor: 'सेफ हार्बर अस्वीकरण',
+    footerStripTerms: 'वापराच्या अटी',
+    footerStripPrivacy: 'गोपनीयता धोरण',
+    footerStripCookies: 'डेटा नियंत्रण',
+    footerStripAccessibility: 'सुलभता व सहाय्य',
+    footerStripAdvertise: 'जाहिरात द्या',
+    footerStripEthics: 'संपादकीय आचारसंहिता',
+    footerStripGrievance: 'तक्रार निवारण (IT Rules 2021)',
+    footerStripDisclaimer: 'सेफ हार्बर अस्वीकरण',
+    footerStripSendTip: 'गोपनीय माहिती केंद्र',
+    footerDisclaimerLabel: 'संपादकीय व प्रादेशिक अस्वीकरण:',
+    footerDisclaimerBody: 'भ्रष्टाचारविरोधी व जनहिताच्या बातम्या अधिकृत कागदपत्रे, माहितीचा अधिकार (RTI) आणि प्रमाणित तथ्यांवर आधारित आहेत. ज्योतिष, धर्म व पर्यटन विषयक मजकूर तज्ज्ञांचे वैयक्तिक विचार व सांस्कृतिक माहिती आहे.',
+    footerExternalNote: 'बाह्य वेबसाइटवरील मजकुरासाठी पब्लिक स्पार्क जबाबदार नाही.',
+    footerExternalPolicy: 'बाह्य लिंक्सबाबतचे धोरण वाचा',
+    footerEditorialContact: 'संपादकीय संपर्क:',
+    footerGrievanceCell: 'तक्रार निवारण कक्ष (IT Rules 2021)',
+    footerCopyright: '© 2026 PublicSpark Newsroom Platform. सर्व हक्क राखीव • Built with precision for human journalism.'
+  },
+  fr: {
+    footerAbout: 'PublicSpark est une plateforme dédiée au journalisme factuel anti-corruption ainsi qu’aux analyses culturelles et d’experts sur l’astrologie, la religion, le tourisme et l’intérêt public.',
+    footerStandardsTitle: 'Normes & Politiques',
+    footerEthics: 'Charte Éthique Éditoriale',
+    footerAccessibility: 'Accessibilité & Aide',
+    footerAdvertise: 'Publicité (Sponsor Direct)',
+    footerGrievanceOfficer: 'Responsable des Réclamations (IT Rules)',
+    footerSendTip: 'Envoyer une Info Confidentielle',
+    footerComplianceTitle: 'Légal & Conformité',
+    footerTerms: 'Conditions d’Utilisation',
+    footerPrivacy: 'Politique de Confidentialité',
+    footerCookies: 'Contrôle des Données & Cookies',
+    footerSafeHarbor: 'Clause Safe Harbor',
+    footerStripTerms: 'Conditions d’Utilisation',
+    footerStripPrivacy: 'Confidentialité',
+    footerStripCookies: 'Contrôle des Données',
+    footerStripAccessibility: 'Accessibilité',
+    footerStripAdvertise: 'Publicité',
+    footerStripEthics: 'Éthique Éditoriale',
+    footerStripGrievance: 'Réclamations (IT Rules 2021)',
+    footerStripDisclaimer: 'Clause Safe Harbor',
+    footerStripSendTip: 'Info Confidentielle',
+    footerDisclaimerLabel: 'Avertissement Éditorial & Régional :',
+    footerDisclaimerBody: 'Les reportages anti-corruption et d’intérêt public reposent sur des documents officiels, des demandes RTI et des faits vérifiés. Les contenus sur l’astrologie, la religion et le tourisme reflètent uniquement l’avis personnel de spécialistes.',
+    footerExternalNote: 'PublicSpark n’est pas responsable du contenu des sites externes.',
+    footerExternalPolicy: 'Lire notre politique sur les liens externes',
+    footerEditorialContact: 'Contact Éditorial :',
+    footerGrievanceCell: 'Cellule des Réclamations (IT Rules 2021)',
+    footerCopyright: '© 2026 PublicSpark Newsroom Platform. Tous droits réservés • Conçu avec précision pour le journalisme humain.'
+  }
+};
+
 /**
  * Translate a static UI key into the chosen language.
- * Falls back to Hindi then English if key/language is missing.
+ * Falls back to English (for non-Hindi languages) or Hindi if key/language is missing.
  * Runs in 0ms with zero network / API calls.
  */
 export function t(key, lang = 'hi', fallback = '') {
   const langCode = (lang || 'hi').toLowerCase();
-  
+
+  if (FOOTER_TRANSLATIONS[langCode] && FOOTER_TRANSLATIONS[langCode][key]) {
+    return FOOTER_TRANSLATIONS[langCode][key];
+  }
+  if (FOOTER_TRANSLATIONS.en && FOOTER_TRANSLATIONS.en[key] && langCode !== 'hi') {
+    return FOOTER_TRANSLATIONS.en[key];
+  }
+
   if (UI_TRANSLATIONS[langCode] && UI_TRANSLATIONS[langCode][key]) {
     return UI_TRANSLATIONS[langCode][key];
   }
