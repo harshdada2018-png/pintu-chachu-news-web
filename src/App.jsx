@@ -110,35 +110,18 @@ export default function App() {
     return () => clearTimeout(safetyTimer);
   }, []);
 
-  // Newsroom Staff Auth & 30-Minute Inactivity Watchdog State
-  const [currentRole, setCurrentRole] = useState(() => {
-    const token = getSessionToken();
-    if (token) {
-      const savedRole = getSessionRole();
-      return savedRole === 'reader' ? 'visitor' : savedRole;
-    }
-    return 'visitor';
-  });
-  const [staffName, setStaffName] = useState(() => getSessionStaffName());
+  // Newsroom Staff Auth & 30-Minute Inactivity Watchdog State (Zero-Persistence In-Memory)
+  const [currentRole, setCurrentRole] = useState('visitor');
+  const [staffName, setStaffName] = useState('');
   const [isStaffLoginOpen, setIsStaffLoginOpen] = useState(() => {
     const route = parseRouteFromUrl();
-    const token = getSessionToken();
-    if (route.view === 'login' && token) return false;
     if (route.view === 'login') return true;
-    if (['reporter', 'editor', 'admin', 'developer'].includes(route.view) && !token) return true;
+    if (['reporter', 'editor', 'admin', 'developer'].includes(route.view)) return true;
     return false;
   });
   const [activeView, setActiveView] = useState(() => {
     const route = parseRouteFromUrl();
-    const token = getSessionToken();
-    const savedRole = getSessionRole();
-    if (['reporter', 'editor', 'admin', 'developer'].includes(route.view) && !token) {
-      return 'home';
-    }
-    if (route.view === 'login') {
-      if (token && savedRole !== 'visitor') {
-        return savedRole;
-      }
+    if (['reporter', 'editor', 'admin', 'developer', 'login'].includes(route.view)) {
       return 'home';
     }
     return route.view;

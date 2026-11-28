@@ -12,11 +12,30 @@ import {
   generateQrSvg
 } from '../../server/services/totpService.js';
 
+const TRUSTED_ORIGIN_REGEX = /^https:\/\/([a-z0-9-]+\.)?pintu-chachu-news-web\.pages\.dev$/i;
+const LOCAL_ORIGINS = new Set(['http://localhost:5174', 'http://127.0.0.1:5174']);
+
+function resolveAllowedOrigin(request) {
+  const origin = request?.headers?.get?.('Origin') || '';
+  if (TRUSTED_ORIGIN_REGEX.test(origin) || LOCAL_ORIGINS.has(origin)) {
+    return origin;
+  }
+  return 'https://pintu-chachu-news-web.pages.dev';
+}
+
 const CORS_HEADERS = {
-  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Origin': 'https://pintu-chachu-news-web.pages.dev',
   'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization'
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+  'Vary': 'Origin'
 };
+
+function getCorsHeadersForRequest(request) {
+  return {
+    ...CORS_HEADERS,
+    'Access-Control-Allow-Origin': resolveAllowedOrigin(request)
+  };
+}
 
 function jsonResponse(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
@@ -289,11 +308,17 @@ async function deleteKv(db, key) {
   await db.prepare('DELETE FROM kv_store WHERE store_key = ?').bind(key).run().catch(() => {});
 }
 
+function getStaffAuthSecretEdge(env) {
+  const secret = String(env?.STAFF_AUTH_SECRET || '').trim();
+  return secret || null;
+}
+
 async function getAuthSession(request, env) {
   const auth = request.headers.get('Authorization') || '';
   const token = auth.replace(/^Bearer\s+/i, '').trim();
   if (!token) return null;
-  const secret = env.STAFF_AUTH_SECRET || 'publicspark_fallback_edge_secret';
+  const secret = getStaffAuthSecretEdge(env);
+  if (!secret) return null;
   const session = await verifySessionToken(token, secret);
   if (!session) return null;
   const sig = token.split('.')[1] || '';
@@ -778,7 +803,7 @@ async function synthesizeAndCacheAudioEdge({ env, articleId, lang, clipType = 'f
 export async function onRequest(context) {
   const { request, env } = context;
   if (request.method === 'OPTIONS') {
-    return new Response(null, { status: 204, headers: CORS_HEADERS });
+    return new Response(null, { status: 204, headers: getCorsHeadersForRequest(request) });
   }
 
   const url = new URL(request.url);
@@ -1144,16 +1169,35 @@ export async function onRequest(context) {
     if (request.method === 'POST' && path === '/api/auth/login') {
       const { email, password } = await request.json();
       const cleanEmail = String(email || '').trim().toLowerCase();
+      const failKey = cleanEmail ? `login_fail_${cleanEmail}` : '';
+      const failRecord = failKey ? await getKv(db, failKey, null) : null;
+      if (failRecord && failRecord.lockedUntil && Date.now() < failRecord.lockedUntil) {
+        const waitMins = Math.max(1, Math.ceil((failRecord.lockedUntil - Date.now()) / 60000));
+        return jsonResponse({
+          success: false,
+          error: `Too many failed login attempts. Try again in ${waitMins} minute(s).`
+        }, 429);
+      }
       const staffList = await getKv(db, 'staff', []);
       const staff = staffList.find(s => String(s.email || '').toLowerCase() === cleanEmail);
-      if (!staff || staff.status !== 'active') {
-        return jsonResponse({ success: false, error: 'Invalid credentials or account inactive.' }, 401);
-      }
-      const valid = await verifyPasswordEdge(password, staff.passwordHash, staff.passwordSalt);
-      if (!valid) {
+      const valid = staff && staff.status === 'active'
+        ? await verifyPasswordEdge(password, staff.passwordHash, staff.passwordSalt)
+        : false;
+      if (!staff || staff.status !== 'active' || !valid) {
+        if (failKey) {
+          const nextCount = (failRecord?.count || 0) + 1;
+          const lockedUntil = nextCount >= 5 ? Date.now() + 15 * 60 * 1000 : 0;
+          await setKv(db, failKey, { count: nextCount, lockedUntil });
+        }
         return jsonResponse({ success: false, error: 'Invalid email or password.' }, 401);
       }
-      const secret = env.STAFF_AUTH_SECRET || 'publicspark_fallback_edge_secret';
+      if (failKey && failRecord) {
+        await deleteKv(db, failKey);
+      }
+      const secret = getStaffAuthSecretEdge(env);
+      if (!secret) {
+        return jsonResponse({ success: false, error: 'Server authentication secret is not configured.' }, 500);
+      }
       if (staff.twoFactorEnabled && staff.twoFactorSecret) {
         const tempToken = await createTemp2faTokenEdge(staff, secret);
         return jsonResponse({
@@ -1470,7 +1514,10 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
           error: isRecoveryCode ? 'Emergency recovery code is required.' : '6-digit Authenticator code is required.'
         }, 400);
       }
-      const secret = env.STAFF_AUTH_SECRET || 'publicspark_fallback_edge_secret';
+      const secret = getStaffAuthSecretEdge(env);
+      if (!secret) {
+        return jsonResponse({ success: false, error: 'Server authentication secret is not configured.' }, 500);
+      }
       const tokenData = await verifyTemp2faTokenEdge(tempToken, secret);
       if (!tokenData) {
         return jsonResponse({

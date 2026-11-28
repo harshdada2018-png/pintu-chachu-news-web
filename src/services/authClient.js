@@ -1,42 +1,62 @@
 /**
- * Staff Auth Client Service
+ * Staff Auth Client Service (Zero-Persistence In-Memory Session)
  * Handles Newsroom Staff authentication:
- * - Email + Password Login
+ * - Email + Password Login & Google Authenticator 2FA
  * - Self-Service Journalist Application (Register)
  * - 5-Minute OTP Verification & Password Reset
  * - Session Management with 30-Minute Inactivity Auto-Logout
- * - Instant token destruction on window/tab close (sessionStorage)
+ * - Instant token destruction on page refresh, tab close, or logout (in-memory only)
  */
 
-const SESSION_TOKEN_KEY = 'ps_newsroom_session_token_v1';
-const SESSION_ROLE_KEY = 'ps_newsroom_session_role_v1';
-const SESSION_NAME_KEY = 'ps_newsroom_session_name_v1';
-const SESSION_EMAIL_KEY = 'ps_newsroom_session_email_v1';
-const LAST_ACTIVITY_KEY = 'ps_newsroom_last_activity_v1';
+const LEGACY_STORAGE_KEYS = [
+  'ps_newsroom_session_token_v1',
+  'ps_newsroom_session_role_v1',
+  'ps_newsroom_session_name_v1',
+  'ps_newsroom_session_email_v1',
+  'ps_newsroom_last_activity_v1'
+];
+
+// Purge any legacy persisted session keys on startup
+try {
+  LEGACY_STORAGE_KEYS.forEach((k) => {
+    sessionStorage.removeItem(k);
+    localStorage.removeItem(k);
+  });
+} catch (_e) {
+  // Storage cleanup catch
+}
 
 // 30 Minutes Inactivity Timeout in milliseconds
 const INACTIVITY_TIMEOUT_MS = 30 * 60 * 1000;
 
+let memorySession = {
+  token: null,
+  role: 'visitor',
+  name: '',
+  email: '',
+  lastActivity: 0
+};
+
 let watchdogTimerId = null;
 let onTimeoutCallback = null;
 
+function wipeMemorySession() {
+  memorySession = {
+    token: null,
+    role: 'visitor',
+    name: '',
+    email: '',
+    lastActivity: 0
+  };
+}
+
 export function getSessionToken() {
-  try {
-    const token = sessionStorage.getItem(SESSION_TOKEN_KEY);
-    if (!token) return null;
-    const storedLast = sessionStorage.getItem(LAST_ACTIVITY_KEY);
-    if (storedLast && Date.now() - parseInt(storedLast, 10) >= INACTIVITY_TIMEOUT_MS) {
-      sessionStorage.removeItem(SESSION_TOKEN_KEY);
-      sessionStorage.removeItem(SESSION_ROLE_KEY);
-      sessionStorage.removeItem(SESSION_NAME_KEY);
-      sessionStorage.removeItem(SESSION_EMAIL_KEY);
-      sessionStorage.removeItem(LAST_ACTIVITY_KEY);
-      return null;
-    }
-    return token;
-  } catch (_e) {
+  if (!memorySession.token) return null;
+  if (memorySession.lastActivity && Date.now() - memorySession.lastActivity >= INACTIVITY_TIMEOUT_MS) {
+    wipeMemorySession();
     return null;
   }
+  return memorySession.token;
 }
 
 export function getAuthHeaders() {
@@ -45,52 +65,30 @@ export function getAuthHeaders() {
 }
 
 export function getSessionRole() {
-  try {
-    return sessionStorage.getItem(SESSION_ROLE_KEY) || 'visitor';
-  } catch (_e) {
-    return 'visitor';
-  }
+  return getSessionToken() ? (memorySession.role || 'visitor') : 'visitor';
 }
 
 export function getSessionStaffName() {
-  try {
-    return sessionStorage.getItem(SESSION_NAME_KEY) || '';
-  } catch (_e) {
-    return '';
-  }
+  return getSessionToken() ? (memorySession.name || '') : '';
 }
 
 export function getSessionStaffEmail() {
-  try {
-    return sessionStorage.getItem(SESSION_EMAIL_KEY) || '';
-  } catch (_e) {
-    return '';
-  }
+  return getSessionToken() ? (memorySession.email || '') : '';
 }
 
 export function setStaffSession(token, role, name, email) {
-  try {
-    sessionStorage.setItem(SESSION_TOKEN_KEY, token);
-    sessionStorage.setItem(SESSION_ROLE_KEY, role);
-    sessionStorage.setItem(SESSION_NAME_KEY, name || '');
-    sessionStorage.setItem(SESSION_EMAIL_KEY, email || '');
-    sessionStorage.setItem(LAST_ACTIVITY_KEY, String(Date.now()));
-  } catch (_e) {
-    // SessionStorage catch
-  }
+  memorySession = {
+    token: token || null,
+    role: role || 'visitor',
+    name: name || '',
+    email: email || '',
+    lastActivity: Date.now()
+  };
 }
 
 export async function clearStaffSession() {
-  const token = getSessionToken();
-  try {
-    sessionStorage.removeItem(SESSION_TOKEN_KEY);
-    sessionStorage.removeItem(SESSION_ROLE_KEY);
-    sessionStorage.removeItem(SESSION_NAME_KEY);
-    sessionStorage.removeItem(SESSION_EMAIL_KEY);
-    sessionStorage.removeItem(LAST_ACTIVITY_KEY);
-  } catch (_e) {
-    // SessionStorage catch
-  }
+  const token = memorySession.token;
+  wipeMemorySession();
   if (token) {
     try {
       await fetch('/api/auth/logout', {
@@ -98,18 +96,14 @@ export async function clearStaffSession() {
         headers: { Authorization: `Bearer ${token}` }
       });
     } catch (_e) {
-      // Offline fallback: local session already destroyed synchronously
+      // Offline fallback: in-memory session already destroyed synchronously
     }
   }
 }
 
 export function recordUserActivity() {
-  try {
-    if (sessionStorage.getItem(SESSION_TOKEN_KEY)) {
-      sessionStorage.setItem(LAST_ACTIVITY_KEY, String(Date.now()));
-    }
-  } catch (_e) {
-    // SessionStorage catch
+  if (memorySession.token) {
+    memorySession.lastActivity = Date.now();
   }
 }
 
@@ -130,18 +124,9 @@ export function initInactivityWatchdog(onLogout) {
 
   if (watchdogTimerId) clearInterval(watchdogTimerId);
   watchdogTimerId = setInterval(() => {
-    const token = getSessionToken();
-    if (!token) return;
+    if (!memorySession.token) return;
 
-    let lastActive = Date.now();
-    try {
-      const stored = sessionStorage.getItem(LAST_ACTIVITY_KEY);
-      if (stored) lastActive = parseInt(stored, 10);
-    } catch (_e) {
-      lastActive = Date.now();
-    }
-
-    const elapsed = Date.now() - lastActive;
+    const elapsed = Date.now() - (memorySession.lastActivity || Date.now());
     if (elapsed >= INACTIVITY_TIMEOUT_MS) {
       console.warn('[Staff Auth Watchdog] 30 minutes of inactivity detected. Auto-logging out.');
       clearStaffSession();

@@ -1,3 +1,11 @@
+# Global Browser Security Headers (SEC-001 Fix)
+/*
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+
 # Cloudflare Pages Static Asset Cache Policy
 
 # Hashed Vite JS/CSS bundles are content-addressed and safe to cache long-term
