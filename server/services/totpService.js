@@ -95,7 +95,7 @@ export function generateTOTP(secretBase32, timeOffsetSteps = 0, stepSeconds = 30
 /**
  * Verify candidate TOTP with ±30s clock drift tolerance (window = 1 checks t-1, t, t+1)
  */
-export function verifyTOTP(secretBase32, candidateCode, window = 1, timestamp = Date.now()) {
+export function verifyTOTP(secretBase32, candidateCode, window = 2, timestamp = Date.now()) {
   if (!candidateCode || typeof candidateCode !== 'string') return false;
   const cleanCode = candidateCode.replace(/\s+/g, '');
   if (cleanCode.length !== 6 || !/^\d{6}$/.test(cleanCode)) return false;
