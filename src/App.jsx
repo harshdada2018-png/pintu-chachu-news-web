@@ -196,13 +196,6 @@ export default function App() {
   };
 
   const handleOpenStaffLogin = () => {
-    const token = getSessionToken();
-    const savedRole = getSessionRole();
-    if (token && savedRole !== 'visitor') {
-      setActiveView(savedRole);
-      window.history.pushState({ view: savedRole }, '', `/${savedRole}`);
-      return;
-    }
     if (window.location.pathname !== '/login') {
       window.history.pushState({}, '', '/login');
     }

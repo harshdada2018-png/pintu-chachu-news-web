@@ -236,7 +236,7 @@ async function verifySessionToken(token, secret) {
     if (parts[1] !== expectedSig) return null;
     const data = JSON.parse(payloadStr);
     if (!data || !data.id || !data.email || !data.role) return null;
-    if (Date.now() - (data.iat || 0) > 7 * 24 * 60 * 60 * 1000) return null;
+    if (Date.now() - (data.iat || 0) > 4 * 60 * 60 * 1000) return null;
     return data;
   } catch (_e) {
     return null;
@@ -294,7 +294,16 @@ async function getAuthSession(request, env) {
   const token = auth.replace(/^Bearer\s+/i, '').trim();
   if (!token) return null;
   const secret = env.STAFF_AUTH_SECRET || 'publicspark_fallback_edge_secret';
-  return verifySessionToken(token, secret);
+  const session = await verifySessionToken(token, secret);
+  if (!session) return null;
+  const sig = token.split('.')[1] || '';
+  if (sig && env.DB) {
+    const revoked = await getKv(env.DB, 'revoked_tokens', []);
+    if (Array.isArray(revoked) && revoked.some(r => r.sig === sig && r.exp > Date.now())) {
+      return null;
+    }
+  }
+  return session;
 }
 
 async function derivePbkdf2Hex(plainPassword, saltHex) {
@@ -1350,6 +1359,16 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
     }
 
     if (request.method === 'POST' && path === '/api/auth/logout') {
+      const auth = request.headers.get('Authorization') || '';
+      const token = auth.replace(/^Bearer\s+/i, '').trim();
+      const sig = token.split('.')[1] || '';
+      if (sig) {
+        const revoked = await getKv(db, 'revoked_tokens', []);
+        const now = Date.now();
+        const active = (Array.isArray(revoked) ? revoked : []).filter(r => r.exp > now && r.sig !== sig);
+        active.unshift({ sig, exp: now + 4 * 60 * 60 * 1000 });
+        await setKv(db, 'revoked_tokens', active.slice(0, 100));
+      }
       return jsonResponse({ success: true });
     }
 
@@ -1631,14 +1650,19 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
       if (!session || !['reporter', 'editor', 'admin', 'developer'].includes(session.role)) {
         return jsonResponse({ success: false, error: 'Unauthorized' }, 401);
       }
-      if (!env.IMGBB_API_KEY) {
+      const imgbbKey = String(env.IMGBB_API_KEY || '').trim();
+      if (!imgbbKey) {
         return jsonResponse({ success: false, error: 'IMGBB_API_KEY not configured in Cloudflare Variables.' }, 500);
       }
       const body = await request.json();
-      const base64Data = String(body.image || '').replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '');
+      const rawImage = body.imageBase64 || body.image || '';
+      const base64Data = String(rawImage).replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '').trim();
+      if (!base64Data) {
+        return jsonResponse({ success: false, error: 'No image data provided.' }, 400);
+      }
       const form = new FormData();
       form.append('image', base64Data);
-      const imgRes = await fetch(`https://api.imgbb.com/1/upload?key=${env.IMGBB_API_KEY}`, {
+      const imgRes = await fetch(`https://api.imgbb.com/1/upload?key=${encodeURIComponent(imgbbKey)}`, {
         method: 'POST',
         body: form
       });
@@ -1646,7 +1670,25 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
       if (!imgRes.ok || !imgData.success) {
         return jsonResponse({ success: false, error: imgData?.error?.message || 'ImgBB upload failed' }, 500);
       }
-      return jsonResponse({ success: true, url: imgData.data.url, display_url: imgData.data.display_url });
+      const imageUrl = imgData.data.display_url || imgData.data.url;
+      const mediaList = await getKv(db, 'media_library', []);
+      const mediaAsset = {
+        id: `med_${Date.now()}`,
+        fileName: imgData.data.image?.filename || `media_${Date.now()}.webp`,
+        url: imageUrl,
+        display_url: imgData.data.display_url,
+        caption: String(body.caption || '').trim(),
+        credit: String(body.credit || '').trim(),
+        altText: String(body.altText || '').trim(),
+        width: body.width || imgData.data.width || null,
+        height: body.height || imgData.data.height || null,
+        sizeBytes: imgData.data.size || 0,
+        uploadedAt: new Date().toISOString(),
+        createdAt: new Date().toISOString()
+      };
+      mediaList.unshift(mediaAsset);
+      await setKv(db, 'media_library', capKvRecordList(mediaList, { maxItems: 250, maxJsonBytes: 750000 }));
+      return jsonResponse({ success: true, url: imageUrl, display_url: imgData.data.display_url, asset: mediaAsset });
     }
 
     // 12. Grievances

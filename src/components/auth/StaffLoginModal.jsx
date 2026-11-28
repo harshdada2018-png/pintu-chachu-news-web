@@ -73,9 +73,17 @@ export default function StaffLoginModal({ isOpen, onClose, onLoginSuccess }) {
     onClose();
   };
 
-  // WAI-ARIA Escape Key Listener (Critic Defect 4 Fix)
+  // Reset sensitive login/2FA fields every time modal opens
   useEffect(() => {
     if (!isOpen) return;
+    setAuthMode('login');
+    setEmail('');
+    setPassword('');
+    setTwoFactorCode('');
+    setTemp2faToken('');
+    setIsRecoveryMode(false);
+    setErrorMessage('');
+    setSuccessMessage('');
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
         handleSafeClose();

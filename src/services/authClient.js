@@ -22,7 +22,18 @@ let onTimeoutCallback = null;
 
 export function getSessionToken() {
   try {
-    return sessionStorage.getItem(SESSION_TOKEN_KEY);
+    const token = sessionStorage.getItem(SESSION_TOKEN_KEY);
+    if (!token) return null;
+    const storedLast = sessionStorage.getItem(LAST_ACTIVITY_KEY);
+    if (storedLast && Date.now() - parseInt(storedLast, 10) >= INACTIVITY_TIMEOUT_MS) {
+      sessionStorage.removeItem(SESSION_TOKEN_KEY);
+      sessionStorage.removeItem(SESSION_ROLE_KEY);
+      sessionStorage.removeItem(SESSION_NAME_KEY);
+      sessionStorage.removeItem(SESSION_EMAIL_KEY);
+      sessionStorage.removeItem(LAST_ACTIVITY_KEY);
+      return null;
+    }
+    return token;
   } catch (_e) {
     return null;
   }
@@ -71,16 +82,6 @@ export function setStaffSession(token, role, name, email) {
 
 export async function clearStaffSession() {
   const token = getSessionToken();
-  if (token) {
-    try {
-      await fetch('/api/auth/logout', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` }
-      });
-    } catch (_e) {
-      // Offline fallback: continue local session destruction
-    }
-  }
   try {
     sessionStorage.removeItem(SESSION_TOKEN_KEY);
     sessionStorage.removeItem(SESSION_ROLE_KEY);
@@ -89,6 +90,16 @@ export async function clearStaffSession() {
     sessionStorage.removeItem(LAST_ACTIVITY_KEY);
   } catch (_e) {
     // SessionStorage catch
+  }
+  if (token) {
+    try {
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+    } catch (_e) {
+      // Offline fallback: local session already destroyed synchronously
+    }
   }
 }
 

@@ -19,7 +19,9 @@ export async function getMediaAssets({ q = '', filter = 'all', sort = 'newest' }
     if (sort && sort !== 'newest') params.set('sort', sort);
 
     const queryStr = params.toString() ? `?${params.toString()}` : '';
-    const res = await fetch(`/api/media${queryStr}`);
+    const res = await fetch(`/api/media${queryStr}`, {
+      headers: { ...getAuthHeaders() }
+    });
     if (!res.ok) {
       throw new Error(`Server returned HTTP ${res.status}`);
     }
