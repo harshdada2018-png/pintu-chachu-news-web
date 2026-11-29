@@ -1354,14 +1354,18 @@ export default function AdminWorkspace({
       })
     })
       .then(async (res) => {
-        if (!res.ok) {
-          const err = await res.json().catch(() => ({}));
-          if (onShowToast) onShowToast(`Save failed (${res.status}): ${err.error || 'Database rejected save.'}`);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.success === false) {
+          const errMsg = `Database Save Failed (${res.status}): ${data.error || 'Please re-login and try again.'}`;
+          setFeedbackMsg(errMsg);
+          if (onShowToast) onShowToast(errMsg);
         }
       })
       .catch(e => {
         console.warn('Backend update error:', e);
-        if (onShowToast) onShowToast('Network error saving article to database.');
+        const errMsg = 'Network error saving article to database.';
+        setFeedbackMsg(errMsg);
+        if (onShowToast) onShowToast(errMsg);
       });
 
     setIsEditModalOpen(false);

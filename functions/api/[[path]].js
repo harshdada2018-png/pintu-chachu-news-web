@@ -882,17 +882,48 @@ export async function onRequest(context) {
         createdAt: existingArt?.createdAt || body.createdAt || nowIso,
         updatedAt: nowIso
       };
-      await db.prepare(
-        `INSERT INTO articles (id, slug, title, sub_title, summary, content, category, status, originalLanguage, image, author, authorEmail, format, live_status, scheduledPublishTime, data_json, createdAt, updatedAt)
+      const insertSql = `INSERT INTO articles (id, slug, title, sub_title, summary, content, category, status, originalLanguage, image, author, authorEmail, format, live_status, scheduledPublishTime, data_json, createdAt, updatedAt)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(id) DO UPDATE SET slug=excluded.slug, title=excluded.title, sub_title=excluded.sub_title, summary=excluded.summary, content=excluded.content, category=excluded.category, status=excluded.status, originalLanguage=excluded.originalLanguage, image=excluded.image, format=excluded.format, live_status=excluded.live_status, scheduledPublishTime=excluded.scheduledPublishTime, data_json=excluded.data_json, updatedAt=excluded.updatedAt`
-      ).bind(
+         ON CONFLICT(id) DO UPDATE SET slug=excluded.slug, title=excluded.title, sub_title=excluded.sub_title, summary=excluded.summary, content=excluded.content, category=excluded.category, status=excluded.status, originalLanguage=excluded.originalLanguage, image=excluded.image, format=excluded.format, live_status=excluded.live_status, scheduledPublishTime=excluded.scheduledPublishTime, data_json=excluded.data_json, updatedAt=excluded.updatedAt`;
+      const insertArgs = [
         article.id, article.slug || article.id, article.title || '', article.sub_title || '', article.summary || '',
         article.content || '', article.category || 'General', article.status, article.originalLanguage || 'hi',
-        article.image || '', article.author, article.authorEmail, article.format || 'standard',
+        article.image || article.featured_image || '', article.author, article.authorEmail, article.format || 'standard',
         article.live_status || 'active', article.scheduledPublishTime || '', JSON.stringify(article),
         article.createdAt, article.updatedAt
-      ).run();
+      ];
+      try {
+        await db.prepare(insertSql).bind(...insertArgs).run();
+      } catch (insertErr) {
+        const msg = String(insertErr?.message || '');
+        if (/no such (column|table)/i.test(msg)) {
+          await db.prepare(`CREATE TABLE IF NOT EXISTS articles (
+            id TEXT PRIMARY KEY, slug TEXT, title TEXT NOT NULL, sub_title TEXT DEFAULT '', summary TEXT DEFAULT '',
+            content TEXT DEFAULT '', category TEXT DEFAULT 'General', status TEXT DEFAULT 'published',
+            originalLanguage TEXT DEFAULT 'hi', image TEXT DEFAULT '', author TEXT DEFAULT 'PublicSpark Desk',
+            authorEmail TEXT DEFAULT '', format TEXT DEFAULT 'standard', live_status TEXT DEFAULT 'active',
+            scheduledPublishTime TEXT DEFAULT '', data_json TEXT NOT NULL, createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL
+          )`).run();
+          const colsRes = await db.prepare('PRAGMA table_info(articles)').all().catch(() => ({ results: [] }));
+          const existingCols = new Set((colsRes.results || []).map(c => c.name));
+          const neededCols = [
+            ['slug', 'TEXT'], ['sub_title', "TEXT DEFAULT ''"], ['summary', "TEXT DEFAULT ''"],
+            ['content', "TEXT DEFAULT ''"], ['category', "TEXT DEFAULT 'General'"], ['status', "TEXT DEFAULT 'published'"],
+            ['originalLanguage', "TEXT DEFAULT 'hi'"], ['image', "TEXT DEFAULT ''"], ['author', "TEXT DEFAULT 'PublicSpark Desk'"],
+            ['authorEmail', "TEXT DEFAULT ''"], ['format', "TEXT DEFAULT 'standard'"], ['live_status', "TEXT DEFAULT 'active'"],
+            ['scheduledPublishTime', "TEXT DEFAULT ''"], ['data_json', "TEXT DEFAULT '{}'"], ['createdAt', "TEXT DEFAULT ''"],
+            ['updatedAt', "TEXT DEFAULT ''"]
+          ];
+          for (const [colName, colDef] of neededCols) {
+            if (!existingCols.has(colName)) {
+              await db.prepare(`ALTER TABLE articles ADD COLUMN ${colName} ${colDef}`).run().catch(() => {});
+            }
+          }
+          await db.prepare(insertSql).bind(...insertArgs).run();
+        } else {
+          throw insertErr;
+        }
+      }
       if (existingArt && (
         existingArt.title !== article.title ||
         existingArt.summary !== article.summary ||
