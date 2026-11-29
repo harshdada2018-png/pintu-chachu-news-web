@@ -1718,10 +1718,13 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
         return jsonResponse({ success: false, error: imgData?.error?.message || 'ImgBB upload failed' }, 500);
       }
       const imageUrl = imgData.data.display_url || imgData.data.url;
+      const fileName = imgData.data.image?.filename || `media_${Date.now()}.webp`;
+      const sizeBytes = Number(imgData.data.size || Math.round((base64Data.length * 3) / 4)) || 0;
+      const sizeKb = Number((sizeBytes / 1024).toFixed(1));
       const mediaList = await getKv(db, 'media_library', []);
       const mediaAsset = {
         id: `med_${Date.now()}`,
-        fileName: imgData.data.image?.filename || `media_${Date.now()}.webp`,
+        fileName,
         url: imageUrl,
         display_url: imgData.data.display_url,
         caption: String(body.caption || '').trim(),
@@ -1729,13 +1732,21 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
         altText: String(body.altText || '').trim(),
         width: body.width || imgData.data.width || null,
         height: body.height || imgData.data.height || null,
-        sizeBytes: imgData.data.size || 0,
+        sizeBytes,
+        sizeKb,
         uploadedAt: new Date().toISOString(),
         createdAt: new Date().toISOString()
       };
       mediaList.unshift(mediaAsset);
       await setKv(db, 'media_library', capKvRecordList(mediaList, { maxItems: 250, maxJsonBytes: 750000 }));
-      return jsonResponse({ success: true, url: imageUrl, display_url: imgData.data.display_url, asset: mediaAsset });
+      return jsonResponse({
+        success: true,
+        url: imageUrl,
+        display_url: imgData.data.display_url,
+        file_name: fileName,
+        size_kb: sizeKb,
+        asset: mediaAsset
+      });
     }
 
     // 12. Grievances
@@ -2090,8 +2101,60 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
       if (!session || !['reporter', 'editor', 'admin', 'developer'].includes(session.role)) {
         return jsonResponse({ success: false, error: 'Unauthorized' }, 401);
       }
-      const media = await getKv(db, 'media_library', []);
-      return jsonResponse({ success: true, media });
+      const rawMedia = await getKv(db, 'media_library', []);
+      const { results: artRows } = await db.prepare('SELECT data_json FROM articles').all().catch(() => ({ results: [] }));
+      const articlesList = (artRows || []).map(r => {
+        try { return JSON.parse(r.data_json); } catch (_e) { return null; }
+      }).filter(Boolean);
+
+      const enriched = (Array.isArray(rawMedia) ? rawMedia : []).map((m) => {
+        const usedIn = articlesList
+          .filter(a => (a.image && (a.image === m.url || a.image.includes(m.fileName))) || (a.content && a.content.includes(m.url)))
+          .map(a => ({ id: a.id, title: a.title, status: a.status }));
+        const sizeBytes = Number(m.sizeBytes || 0);
+        return {
+          ...m,
+          sizeBytes,
+          sizeKb: m.sizeKb ?? Number((sizeBytes / 1024).toFixed(1)),
+          usedIn,
+          usageCount: usedIn.length
+        };
+      });
+
+      const totalAssets = enriched.length;
+      const totalSizeBytes = enriched.reduce((sum, m) => sum + (m.sizeBytes || 0), 0);
+      const avgSizeKb = totalAssets > 0 ? Number((totalSizeBytes / totalAssets / 1024).toFixed(1)) : 0;
+      const usedCount = enriched.filter(m => m.usageCount > 0).length;
+      const unusedCount = totalAssets - usedCount;
+      const stats = { totalAssets, totalSizeBytes, avgSizeKb, usedCount, unusedCount };
+
+      const q = (url.searchParams.get('q') || '').trim().toLowerCase();
+      const filter = (url.searchParams.get('filter') || 'all').toLowerCase();
+      const sort = (url.searchParams.get('sort') || 'newest').toLowerCase();
+
+      let filtered = enriched;
+      if (q) {
+        filtered = filtered.filter(m =>
+          (m.fileName || '').toLowerCase().includes(q) ||
+          (m.caption || '').toLowerCase().includes(q) ||
+          (m.credit || '').toLowerCase().includes(q) ||
+          (m.altText || '').toLowerCase().includes(q)
+        );
+      }
+      if (filter === 'used') filtered = filtered.filter(m => m.usageCount > 0);
+      else if (filter === 'unused') filtered = filtered.filter(m => m.usageCount === 0);
+
+      if (sort === 'oldest') {
+        filtered = [...filtered].sort((a, b) => new Date(a.uploadedAt || a.createdAt || 0) - new Date(b.uploadedAt || b.createdAt || 0));
+      } else if (sort === 'largest') {
+        filtered = [...filtered].sort((a, b) => (b.sizeBytes || 0) - (a.sizeBytes || 0));
+      } else if (sort === 'smallest') {
+        filtered = [...filtered].sort((a, b) => (a.sizeBytes || 0) - (b.sizeBytes || 0));
+      } else {
+        filtered = [...filtered].sort((a, b) => new Date(b.uploadedAt || b.createdAt || 0) - new Date(a.uploadedAt || a.createdAt || 0));
+      }
+
+      return jsonResponse({ success: true, assets: filtered, stats, media: filtered });
     }
 
     if (request.method === 'POST' && path === '/api/media/update') {
@@ -2101,11 +2164,11 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
       }
       const body = await request.json();
       const media = await getKv(db, 'media_library', []);
-      const idx = media.findIndex(m => m.id === body.id);
+      const idx = media.findIndex(m => (body.id && m.id === body.id) || (body.fileName && m.fileName === body.fileName));
       if (idx >= 0) media[idx] = { ...media[idx], ...body, updatedAt: new Date().toISOString() };
       else media.unshift({ ...body, id: body.id || `med_${Date.now()}`, createdAt: new Date().toISOString() });
       await setKv(db, 'media_library', media);
-      return jsonResponse({ success: true, media });
+      return jsonResponse({ success: true, assets: media, media });
     }
 
     if (request.method === 'POST' && path === '/api/media/delete') {
@@ -2113,9 +2176,9 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
       if (!session || !['admin', 'developer'].includes(session.role)) {
         return jsonResponse({ success: false, error: 'Forbidden' }, session ? 403 : 401);
       }
-      const { id } = await request.json();
+      const { id, fileName } = await request.json();
       const media = await getKv(db, 'media_library', []);
-      await setKv(db, 'media_library', media.filter(m => m.id !== id));
+      await setKv(db, 'media_library', media.filter(m => !((id && m.id === id) || (fileName && m.fileName === fileName))));
       return jsonResponse({ success: true });
     }
 

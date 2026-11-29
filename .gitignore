@@ -33,3 +33,4 @@ server/.env
 # Temporary scratch scripts and audio dumps
 scratch/
 server/data/uploads/
+security-reports/
