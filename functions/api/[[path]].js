@@ -882,15 +882,31 @@ export async function onRequest(context) {
         createdAt: existingArt?.createdAt || body.createdAt || nowIso,
         updatedAt: nowIso
       };
+      const authorCol = (typeof article.author === 'object' && article.author !== null)
+        ? String(article.author.name || session.name || 'PublicSpark Desk')
+        : String(article.author || session.name || 'PublicSpark Desk');
       const insertSql = `INSERT INTO articles (id, slug, title, sub_title, summary, content, category, status, originalLanguage, image, author, authorEmail, format, live_status, scheduledPublishTime, data_json, createdAt, updatedAt)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET slug=excluded.slug, title=excluded.title, sub_title=excluded.sub_title, summary=excluded.summary, content=excluded.content, category=excluded.category, status=excluded.status, originalLanguage=excluded.originalLanguage, image=excluded.image, format=excluded.format, live_status=excluded.live_status, scheduledPublishTime=excluded.scheduledPublishTime, data_json=excluded.data_json, updatedAt=excluded.updatedAt`;
       const insertArgs = [
-        article.id, article.slug || article.id, article.title || '', article.sub_title || '', article.summary || '',
-        article.content || '', article.category || 'General', article.status, article.originalLanguage || 'hi',
-        article.image || article.featured_image || '', article.author, article.authorEmail, article.format || 'standard',
-        article.live_status || 'active', article.scheduledPublishTime || '', JSON.stringify(article),
-        article.createdAt, article.updatedAt
+        String(article.id),
+        String(article.slug || article.id),
+        String(article.title || ''),
+        String(article.sub_title || ''),
+        String(article.summary || ''),
+        String(article.content || ''),
+        String(article.category || 'General'),
+        String(article.status || 'published'),
+        String(article.originalLanguage || 'hi'),
+        String(article.image || article.featured_image || ''),
+        authorCol,
+        String(article.authorEmail || session.email || ''),
+        String(article.format || 'standard'),
+        String(article.live_status || 'active'),
+        String(article.scheduledPublishTime || ''),
+        JSON.stringify(article),
+        String(article.createdAt || nowIso),
+        String(article.updatedAt || nowIso)
       ];
       try {
         await db.prepare(insertSql).bind(...insertArgs).run();
