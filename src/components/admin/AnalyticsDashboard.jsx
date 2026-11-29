@@ -12,14 +12,14 @@ const COUNTRY_NAMES = {
   DE: { name: 'Germany', code: 'DE', color: '#EC4899' }
 };
 
-const HOURLY_PEAK_DATA = [
-  { hour: '06:00', pct: 15, label: 'Early Morning' },
-  { hour: '09:00', pct: 85, label: 'Morning Peak' },
-  { hour: '12:00', pct: 60, label: 'Midday' },
-  { hour: '15:00', pct: 45, label: 'Afternoon' },
-  { hour: '18:00', pct: 70, label: 'Evening' },
-  { hour: '21:00', pct: 95, label: 'Night Prime' },
-  { hour: '23:00', pct: 40, label: 'Late Night' }
+const HOURLY_SLOTS = [
+  { hour: '06:00', pct: 0, label: 'Early Morning' },
+  { hour: '09:00', pct: 0, label: 'Morning Peak' },
+  { hour: '12:00', pct: 0, label: 'Midday' },
+  { hour: '15:00', pct: 0, label: 'Afternoon' },
+  { hour: '18:00', pct: 0, label: 'Evening' },
+  { hour: '21:00', pct: 0, label: 'Night Prime' },
+  { hour: '23:00', pct: 0, label: 'Late Night' }
 ];
 
 export default function AnalyticsDashboard({ articles }) {
@@ -64,7 +64,8 @@ export default function AnalyticsDashboard({ articles }) {
       .sort((a, b) => b.count - a.count);
   }, [overview]);
 
-  const topCountry = countryList[0] || { meta: { name: 'India', code: 'IN' }, percentage: 65.2 };
+  const topCountry = countryList[0] || { meta: { name: 'No Data Yet', code: '--' }, percentage: 0 };
+  const hourlyData = (overview?.hourlyBreakdown && overview.hourlyBreakdown.length > 0) ? overview.hourlyBreakdown : HOURLY_SLOTS;
 
   const trendPoints = overview?.recentTrend || [];
   const maxViews = Math.max(...trendPoints.map(p => p.views), 100);
@@ -418,7 +419,7 @@ export default function AnalyticsDashboard({ articles }) {
         {chartType === 'hourly' && (
           <div style={{ width: '100%', overflowX: 'auto', padding: '0.5rem 0' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', height: '160px', padding: '0 1rem' }}>
-              {HOURLY_PEAK_DATA.map((h, idx) => (
+              {hourlyData.map((h, idx) => (
                 <div key={idx} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.5rem', flex: 1 }}>
                   <span style={{ fontSize: '0.75rem', fontWeight: '800', color: 'var(--accent-blue)' }}>{h.pct}%</span>
                   <div 

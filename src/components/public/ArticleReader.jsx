@@ -95,19 +95,34 @@ export default function ArticleReader({ article, articles = [], onBack, onSelect
     };
   }, [article?.id, currentLanguage]);
 
-  // Analytics & Scroll tracking session
+  // Single-Beacon Analytics & Active-Tab Reading Timer (0 start/heartbeat calls, 1 exit beacon)
   useEffect(() => {
     if (!article || !article.id) return;
 
+    let activeAccumMs = 0;
+    let visibleSince = document.visibilityState === 'hidden' ? null : Date.now();
     startTimeRef.current = Date.now();
     maxScrollRef.current = 0;
 
-    // Session Start: register article view
     startViewSession(article.id).then(data => {
       if (data && data.sessionId) {
         sessionIdRef.current = data.sessionId;
       }
     });
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        if (visibleSince !== null) {
+          activeAccumMs += Math.max(0, Date.now() - visibleSince);
+          visibleSince = null;
+        }
+      } else {
+        if (visibleSince === null) {
+          visibleSince = Date.now();
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     let lastPct = -1;
     let ticking = false;
@@ -143,18 +158,23 @@ export default function ArticleReader({ article, articles = [], onBack, onSelect
     const handleUnload = () => {
       if (!hasEnded && sessionIdRef.current) {
         hasEnded = true;
-        const rawDuration = Math.round((Date.now() - startTimeRef.current) / 1000);
+        if (visibleSince !== null) {
+          activeAccumMs += Math.max(0, Date.now() - visibleSince);
+          visibleSince = null;
+        }
+        const rawDuration = Math.round(activeAccumMs / 1000);
         // Cap single session at 30 minutes (1800s) to prevent abandoned background tab skew
         const durationSecs = Math.max(1, Math.min(1800, rawDuration));
-        const artTitle = article?.title ? `"${article.title.slice(0, 32)}..."` : 'Article';
-        console.log(`%c[Analytics] Article [${article?.id || 'unknown'} - ${artTitle}] closed: ${durationSecs}s read, ${maxScrollRef.current}% scrolled`, 'color: #00ff88; font-weight: bold;');
         endViewSession(sessionIdRef.current, durationSecs, maxScrollRef.current, article?.id, article?.title);
       }
     };
+    window.addEventListener('pagehide', handleUnload);
     window.addEventListener('beforeunload', handleUnload);
 
     return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('scroll', handleScroll);
+      window.removeEventListener('pagehide', handleUnload);
       window.removeEventListener('beforeunload', handleUnload);
       handleUnload();
       stopAudioSpeech();

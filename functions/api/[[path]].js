@@ -1777,17 +1777,195 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
       return jsonResponse({ success: true, grievances });
     }
 
-    // 13. Analytics & Likes Safe Endpoints
+    // 13. Single-Beacon D1 Analytics & Persistent Likes (1 Exit Call per Article Read)
     if (path.startsWith('/api/views/') || path.startsWith('/api/likes/') || path.startsWith('/api/analytics/')) {
+      const cfCountry = String(request.cf?.country || 'IN').toUpperCase();
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const defaultAgg = {
+        totalViews: 0,
+        uniqueReaders: 0,
+        totalReadSeconds: 0,
+        readSessions: 0,
+        countryBreakdown: {},
+        countryLikes: {},
+        dailyViews: {},
+        hourlyBuckets: {},
+        articles: {}
+      };
+
+      const getIstHourSlot = () => {
+        const istHour = Number(new Intl.DateTimeFormat('en-US', {
+          timeZone: 'Asia/Kolkata',
+          hour: '2-digit',
+          hour12: false
+        }).format(new Date())) % 24;
+        if (istHour < 9) return '06:00';
+        if (istHour < 12) return '09:00';
+        if (istHour < 15) return '12:00';
+        if (istHour < 18) return '15:00';
+        if (istHour < 21) return '18:00';
+        if (istHour < 23) return '21:00';
+        return '23:00';
+      };
+
+      if (request.method === 'POST' && path === '/api/views/heartbeat') {
+        return jsonResponse({ success: true });
+      }
+
+      if (request.method === 'POST' && path === '/api/views/start') {
+        // Zero-DB-write fallback if an older client calls /start
+        const sessionId = `cf_${Date.now()}_${generate6DigitOtp()}`;
+        return jsonResponse({ success: true, sessionId, country: cfCountry });
+      }
+
+      if (request.method === 'POST' && path === '/api/views/end') {
+        const body = await request.json().catch(() => ({}));
+        const artId = String(body.articleId || '').trim();
+        const secs = Math.max(1, Math.min(1800, Number(body.readDurationSeconds || 1)));
+        if (artId) {
+          const agg = await getKv(db, 'analytics_agg_v1', defaultAgg);
+          agg.totalViews = (agg.totalViews || 0) + 1;
+          agg.uniqueReaders = (agg.uniqueReaders || 0) + 1;
+          agg.totalReadSeconds = (agg.totalReadSeconds || 0) + secs;
+          agg.readSessions = (agg.readSessions || 0) + 1;
+
+          agg.countryBreakdown = agg.countryBreakdown || {};
+          agg.countryBreakdown[cfCountry] = (agg.countryBreakdown[cfCountry] || 0) + 1;
+
+          agg.dailyViews = agg.dailyViews || {};
+          agg.dailyViews[todayIso] = (agg.dailyViews[todayIso] || 0) + 1;
+          const sortedDates = Object.keys(agg.dailyViews).sort();
+          if (sortedDates.length > 30) {
+            sortedDates.slice(0, sortedDates.length - 30).forEach(d => delete agg.dailyViews[d]);
+          }
+
+          agg.hourlyBuckets = agg.hourlyBuckets || {};
+          const slot = getIstHourSlot();
+          agg.hourlyBuckets[slot] = (agg.hourlyBuckets[slot] || 0) + 1;
+
+          agg.articles = agg.articles || {};
+          const prevArt = agg.articles[artId] || { views: 0, uniqueViews: 0, totalReadSeconds: 0, readSessions: 0, lastViewedAt: '' };
+          agg.articles[artId] = {
+            views: prevArt.views + 1,
+            uniqueViews: prevArt.uniqueViews + 1,
+            totalReadSeconds: (prevArt.totalReadSeconds || 0) + secs,
+            readSessions: (prevArt.readSessions || 0) + 1,
+            lastViewedAt: new Date().toISOString()
+          };
+
+          // Keep Top-300 most recently viewed articles so KV row stays under ~40 KB
+          const artEntries = Object.entries(agg.articles);
+          if (artEntries.length > 300) {
+            artEntries
+              .sort((a, b) => new Date(b[1].lastViewedAt || 0) - new Date(a[1].lastViewedAt || 0))
+              .slice(300)
+              .forEach(([k]) => delete agg.articles[k]);
+          }
+
+          await setKv(db, 'analytics_agg_v1', agg);
+        }
+        return jsonResponse({ success: true });
+      }
+
       if (path === '/api/analytics/overview') {
-        return jsonResponse({ totalViews: 0, totalReads: 0, activeReaders: 1, avgReadTime: 0 });
+        const agg = await getKv(db, 'analytics_agg_v1', defaultAgg);
+        const avgReadTimeSeconds = agg.readSessions > 0 ? Math.round(agg.totalReadSeconds / agg.readSessions) : 0;
+        const recentTrend = Object.keys(agg.dailyViews || {})
+          .sort()
+          .slice(-14)
+          .map(date => ({ date, views: agg.dailyViews[date] || 0 }));
+        const slotLabels = [
+          { hour: '06:00', label: 'Early Morning' },
+          { hour: '09:00', label: 'Morning Peak' },
+          { hour: '12:00', label: 'Midday' },
+          { hour: '15:00', label: 'Afternoon' },
+          { hour: '18:00', label: 'Evening' },
+          { hour: '21:00', label: 'Night Prime' },
+          { hour: '23:00', label: 'Late Night' }
+        ];
+        const buckets = agg.hourlyBuckets || {};
+        const maxBucket = Math.max(1, ...slotLabels.map(s => buckets[s.hour] || 0));
+        const hasHourly = slotLabels.some(s => (buckets[s.hour] || 0) > 0);
+        const hourlyBreakdown = slotLabels.map(s => ({
+          hour: s.hour,
+          label: s.label,
+          pct: hasHourly ? Math.round(((buckets[s.hour] || 0) / maxBucket) * 100) : 0
+        }));
+        return jsonResponse({
+          totalViews: agg.totalViews || 0,
+          uniqueReaders: agg.uniqueReaders || 0,
+          avgReadTimeSeconds,
+          countryBreakdown: agg.countryBreakdown || {},
+          recentTrend,
+          hourlyBreakdown
+        });
       }
-      if (path === '/api/analytics/trending' || path === '/api/analytics/country-breakdown') {
-        return jsonResponse([]);
+
+      if (path === '/api/analytics/trending') {
+        const period = url.searchParams.get('period') || 'week';
+        const agg = await getKv(db, 'analytics_agg_v1', defaultAgg);
+        const daysMs = period === 'day' ? 86400000 : period === 'month' ? 30 * 86400000 : 7 * 86400000;
+        const cutoff = Date.now() - daysMs;
+        const trending = Object.entries(agg.articles || {})
+          .filter(([, st]) => !st.lastViewedAt || new Date(st.lastViewedAt).getTime() >= cutoff)
+          .map(([articleId, st]) => ({
+            articleId,
+            totalViews: st.views || 0,
+            uniqueViews: st.uniqueViews || st.views || 0,
+            avgReadDuration: st.readSessions > 0 ? Number((st.totalReadSeconds / st.readSessions).toFixed(1)) : 0
+          }))
+          .sort((a, b) => b.totalViews - a.totalViews)
+          .slice(0, 10);
+        return jsonResponse({ period, trending });
       }
+
+      if (path === '/api/analytics/country-breakdown') {
+        const agg = await getKv(db, 'analytics_agg_v1', defaultAgg);
+        const countries = Object.entries(agg.countryBreakdown || {})
+          .map(([country, views]) => {
+            const likes = (agg.countryLikes && agg.countryLikes[country]) || 0;
+            const engagementRate = views > 0 ? Number(((likes / views) * 100).toFixed(2)) : 0;
+            return { country, views, likes, engagementRate };
+          })
+          .sort((a, b) => b.views - a.views);
+        return jsonResponse({ countries });
+      }
+
+      if (request.method === 'POST' && path === '/api/likes/toggle') {
+        const body = await request.json().catch(() => ({}));
+        const artId = String(body.articleId || '').trim();
+        const sessKey = String(body.sessionId || cfCountry || 'anon').slice(0, 80);
+        if (!artId) return jsonResponse({ success: false, error: 'articleId is required' }, 400);
+        const likesStore = await getKv(db, 'analytics_likes_v1', {});
+        const entry = likesStore[artId] || { count: 0, sessions: [] };
+        const already = Array.isArray(entry.sessions) && entry.sessions.includes(sessKey);
+        if (already) {
+          entry.sessions = entry.sessions.filter(s => s !== sessKey);
+          entry.count = Math.max(0, (entry.count || 1) - 1);
+        } else {
+          entry.sessions = [sessKey, ...(entry.sessions || [])].slice(0, 200);
+          entry.count = (entry.count || 0) + 1;
+        }
+        likesStore[artId] = entry;
+        await setKv(db, 'analytics_likes_v1', likesStore);
+
+        const agg = await getKv(db, 'analytics_agg_v1', defaultAgg);
+        agg.countryLikes = agg.countryLikes || {};
+        agg.countryLikes[cfCountry] = Math.max(0, (agg.countryLikes[cfCountry] || 0) + (already ? -1 : 1));
+        await setKv(db, 'analytics_agg_v1', agg);
+
+        return jsonResponse({ articleId: artId, totalLikes: entry.count, isLiked: !already });
+      }
+
       if (path.startsWith('/api/likes/article/')) {
-        return jsonResponse({ totalLikes: 0, isLiked: false });
+        const artId = decodeURIComponent(path.slice('/api/likes/article/'.length)).trim();
+        const sessKey = String(url.searchParams.get('sessionId') || '').slice(0, 80);
+        const likesStore = await getKv(db, 'analytics_likes_v1', {});
+        const entry = likesStore[artId] || { count: 0, sessions: [] };
+        const isLiked = sessKey ? (Array.isArray(entry.sessions) && entry.sessions.includes(sessKey)) : false;
+        return jsonResponse({ articleId: artId, totalLikes: entry.count || 0, isLiked });
       }
+
       return jsonResponse({ success: true });
     }
 
