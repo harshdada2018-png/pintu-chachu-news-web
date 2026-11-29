@@ -46,14 +46,15 @@ export async function sendHeartbeat(sessionId, scrollDepth = 0) {
  * @param {number} readDurationSeconds 
  * @param {number} scrollDepth 
  */
-export function endViewSession(sessionId, readDurationSeconds = 0, scrollDepth = 0, articleId = null, articleTitle = null) {
+export function endViewSession(sessionId, readDurationSeconds = 0, scrollDepth = 0, articleId = null, articleTitle = null, isRepeatRead = false) {
   if (!sessionId) return;
   const payload = JSON.stringify({
     sessionId,
     readDurationSeconds,
     scrollDepth,
     articleId: articleId ? String(articleId) : null,
-    articleTitle: articleTitle ? String(articleTitle) : null
+    articleTitle: articleTitle ? String(articleTitle) : null,
+    isRepeatRead: Boolean(isRepeatRead)
   });
   
   if (navigator.sendBeacon) {

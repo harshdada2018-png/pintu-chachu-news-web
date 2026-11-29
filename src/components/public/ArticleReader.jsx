@@ -30,7 +30,7 @@ export default function ArticleReader({ article, articles = [], onBack, onSelect
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedWhatsAppCard, setCopiedWhatsAppCard] = useState(false);
-  const [viewsCount, setViewsCount] = useState(article?.views_count || 1240);
+  const [viewsCount, setViewsCount] = useState(article?.views_count ?? 0);
   const [scrollProgress, setScrollProgress] = useState(0);
   const [fontSizeMode, setFontSizeMode] = useState('md'); // 'sm' | 'md' | 'lg'
   const [showFactCheckDossier, setShowFactCheckDossier] = useState(false);
@@ -165,7 +165,23 @@ export default function ArticleReader({ article, articles = [], onBack, onSelect
         const rawDuration = Math.round(activeAccumMs / 1000);
         // Cap single session at 30 minutes (1800s) to prevent abandoned background tab skew
         const durationSecs = Math.max(1, Math.min(1800, rawDuration));
-        endViewSession(sessionIdRef.current, durationSecs, maxScrollRef.current, article?.id, article?.title);
+        const dedupKey = `ps_viewed_at_${article.id}`;
+        let isRepeatRead = false;
+        try {
+          const lastAt = Number(localStorage.getItem(dedupKey) || '0');
+          if (lastAt && Date.now() - lastAt < 30 * 60 * 1000) {
+            isRepeatRead = true;
+          } else {
+            localStorage.setItem(dedupKey, String(Date.now()));
+          }
+        } catch (_e) {
+          // Ignore storage errors
+        }
+        // Skip accidental < 3s bounce on repeat visits, otherwise send 1 beacon to accumulate read time
+        if (isRepeatRead && durationSecs < 3) {
+          return;
+        }
+        endViewSession(sessionIdRef.current, durationSecs, maxScrollRef.current, article?.id, article?.title, isRepeatRead);
       }
     };
     window.addEventListener('pagehide', handleUnload);
@@ -699,7 +715,7 @@ export default function ArticleReader({ article, articles = [], onBack, onSelect
                 <Clock size={12} color="var(--accent-crimson)" /> {readingDuration.minutes} {t('minsRead', currentLanguage)}
               </span>
               <span className="byline-meta-item byline-views" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', fontWeight: '600', color: 'var(--text-main)' }}>
-                <Eye size={13} color="var(--accent-crimson)" /> {(viewsCount || 1240).toLocaleString()} {t('views', currentLanguage)}
+                <Eye size={13} color="var(--accent-crimson)" /> {(viewsCount ?? 0).toLocaleString()} {t('views', currentLanguage)}
               </span>
               <button
                 onClick={handleLikeToggle}

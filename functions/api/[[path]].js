@@ -828,6 +828,21 @@ export async function onRequest(context) {
       const { results } = await db.prepare('SELECT data_json FROM articles ORDER BY createdAt DESC').all();
       let articles = (results || []).map(r => JSON.parse(r.data_json));
 
+      const aggStats = await getKv(db, 'analytics_agg_v1', null);
+      const likesStats = await getKv(db, 'analytics_likes_v1', null);
+      if (aggStats?.articles || likesStats) {
+        articles = articles.map(a => {
+          const idKey = String(a.id);
+          const liveViews = aggStats?.articles?.[idKey]?.views;
+          const liveLikes = likesStats?.[idKey]?.count;
+          return {
+            ...a,
+            views_count: typeof liveViews === 'number' ? liveViews : (a.views_count || 0),
+            likes_count: typeof liveLikes === 'number' ? liveLikes : (a.likes_count || 0)
+          };
+        });
+      }
+
       if (!(isStaff && scope === 'all')) {
         const now = Date.now();
         articles = articles.filter(a => {
@@ -1871,6 +1886,40 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
         const secs = Math.max(1, Math.min(1800, Number(body.readDurationSeconds || 1)));
         if (artId) {
           const agg = await getKv(db, 'analytics_agg_v1', defaultAgg);
+          const nowMs = Date.now();
+          const clientIp = (request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For') || '').split(',')[0].trim();
+          let ipHash = '';
+          if (clientIp) {
+            const fullHash = await hmacHex('ps_view_dedup_v1', `${clientIp}:${artId}`);
+            ipHash = fullHash.slice(0, 16);
+          }
+          agg.recentIpHashes = agg.recentIpHashes || {};
+          // Prune expired (> 30 min) entries
+          for (const [k, ts] of Object.entries(agg.recentIpHashes)) {
+            if (!ts || nowMs - Number(ts) >= 30 * 60 * 1000) {
+              delete agg.recentIpHashes[k];
+            }
+          }
+          const isRepeat = Boolean(body.isRepeatRead) || Boolean(ipHash && agg.recentIpHashes[ipHash]);
+          if (isRepeat) {
+            // Repeat visit within 30 min: accumulate reading time ONLY (do NOT increment view counts)
+            agg.totalReadSeconds = (agg.totalReadSeconds || 0) + secs;
+            agg.articles = agg.articles || {};
+            if (agg.articles[artId]) {
+              agg.articles[artId].totalReadSeconds = (agg.articles[artId].totalReadSeconds || 0) + secs;
+              agg.articles[artId].lastViewedAt = new Date().toISOString();
+            }
+            await setKv(db, 'analytics_agg_v1', agg);
+            return jsonResponse({ success: true, deduplicated: true, readTimeAdded: secs });
+          }
+          if (ipHash) {
+            agg.recentIpHashes[ipHash] = nowMs;
+            const keys = Object.keys(agg.recentIpHashes);
+            if (keys.length > 300) {
+              keys.slice(0, keys.length - 300).forEach(k => delete agg.recentIpHashes[k]);
+            }
+          }
+
           agg.totalViews = (agg.totalViews || 0) + 1;
           agg.uniqueReaders = (agg.uniqueReaders || 0) + 1;
           agg.totalReadSeconds = (agg.totalReadSeconds || 0) + secs;
@@ -1938,9 +1987,12 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
           label: s.label,
           pct: hasHourly ? Math.round(((buckets[s.hour] || 0) / maxBucket) * 100) : 0
         }));
+        const likesStore = await getKv(db, 'analytics_likes_v1', {});
+        const totalLikes = Object.values(likesStore || {}).reduce((sum, entry) => sum + Number(entry?.count || 0), 0);
         return jsonResponse({
           totalViews: agg.totalViews || 0,
           uniqueReaders: agg.uniqueReaders || 0,
+          totalLikes,
           avgReadTimeSeconds,
           countryBreakdown: agg.countryBreakdown || {},
           recentTrend,

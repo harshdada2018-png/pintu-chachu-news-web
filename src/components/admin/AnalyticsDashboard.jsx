@@ -165,7 +165,7 @@ export default function AnalyticsDashboard({ articles }) {
             </div>
           </div>
           <div style={{ fontSize: '1.85rem', fontWeight: '800', color: 'var(--text-main)' }}>
-            {overview?.totalLikes ? overview.totalLikes.toLocaleString() : '1,420'}
+            {(overview?.totalLikes ?? 0).toLocaleString()}
           </div>
           <div style={{ fontSize: '0.75rem', color: '#ef4444', marginTop: '0.3rem', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '0.2rem' }}>
             <TrendingUp size={12} /> Active Reader Engagement
