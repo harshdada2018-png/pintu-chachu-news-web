@@ -1132,18 +1132,25 @@ export default function App() {
       setBaseArticles(updated);
       saveNewsToCache(updated);
 
-      // Persist permanently to backend database (server/data/articles.json)
+      // Persist permanently to backend database (D1 / articles.json)
       fetch('/api/articles/update', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify(newArticle)
       })
-      .then(res => res.json())
-      .then(data => {
+      .then(async res => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.success === false) {
+          setToastMessage(`Database Save Failed (${res.status}): ${data.error || 'Please re-login and publish again.'}`);
+          setIsToastOpen(true);
+          return;
+        }
         console.log('[Backend Article Persisted]:', newArticle.id);
       })
       .catch(err => {
-        console.warn('[Backend Article Persist Warning, cached in browser]:', err.message);
+        console.warn('[Backend Article Persist Warning]:', err.message);
+        setToastMessage('Network error: Article could not be saved to server.');
+        setIsToastOpen(true);
       });
     } else {
       setPendingArticles([newArticle, ...pendingArticles]);

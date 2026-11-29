@@ -855,7 +855,7 @@ export async function onRequest(context) {
       }
 
       return jsonResponse(articles, 200, {
-        'Cache-Control': (isStaff || scope === 'all') ? 'private, no-store' : 'public, max-age=60, s-maxage=120',
+        'Cache-Control': (isStaff || scope === 'all') ? 'private, no-store' : 'public, max-age=0, s-maxage=15, must-revalidate',
         'Vary': 'Authorization'
       });
     }

@@ -1352,7 +1352,17 @@ export default function AdminWorkspace({
         ...savedStory,
         userRole: currentRole
       })
-    }).catch(e => console.warn('Backend update error:', e));
+    })
+      .then(async (res) => {
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          if (onShowToast) onShowToast(`Save failed (${res.status}): ${err.error || 'Database rejected save.'}`);
+        }
+      })
+      .catch(e => {
+        console.warn('Backend update error:', e);
+        if (onShowToast) onShowToast('Network error saving article to database.');
+      });
 
     setIsEditModalOpen(false);
     setEditingArticle(null);
@@ -1409,9 +1419,19 @@ export default function AdminWorkspace({
 
     fetch('/api/articles/update', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
       body: JSON.stringify(approvedStory)
-    }).catch(e => console.warn('Backend update error:', e));
+    })
+      .then(async (res) => {
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          if (onShowToast) onShowToast(`Publish failed (${res.status}): ${err.error || 'Please re-login and try again.'}`);
+        }
+      })
+      .catch(e => {
+        console.warn('Backend update error:', e);
+        if (onShowToast) onShowToast('Network error saving article to database.');
+      });
 
     setLiveFeedItems(liveFeedItems.filter(i => i.id !== item.id));
     setFeedbackMsg(`Approved & Published live story: "${item.title.slice(0, 40)}..."`);
