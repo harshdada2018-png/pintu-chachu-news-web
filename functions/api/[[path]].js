@@ -1689,6 +1689,19 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
       return jsonResponse({ success: true, staff: sanitized });
     }
 
+    const PRIMARY_ADMIN_EMAILS = new Set(['admin@publicspark.in', 'publicspark.in@gmail.com']);
+    const canManageStaffTarget = (actorSession, target) => {
+      if (!actorSession || !target) return false;
+      if (target.role === 'developer') return false;
+      if (actorSession.role === 'developer') return true;
+      if (actorSession.role !== 'admin') return false;
+      const targetIsPrimary = PRIMARY_ADMIN_EMAILS.has(String(target.email || '').toLowerCase());
+      const actorIsPrimary = PRIMARY_ADMIN_EMAILS.has(String(actorSession.email || '').toLowerCase());
+      if (targetIsPrimary) return false;
+      if (target.role === 'admin' && !actorIsPrimary) return false;
+      return true;
+    };
+
     if (request.method === 'POST' && path === '/api/staff/update-email') {
       const session = await getAuthSession(request, env);
       if (!session || !['admin', 'developer'].includes(session.role)) {
@@ -1699,8 +1712,8 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
       const staffList = await getKv(db, 'staff', []);
       const target = staffList.find(s => s.id === staffId);
       if (!target) return jsonResponse({ success: false, error: 'Staff not found.' }, 404);
-      if (target.role === 'admin' && session.role !== 'developer') {
-        return jsonResponse({ success: false, error: 'Forbidden: Only Developer can change Super Admin email.' }, 403);
+      if (!canManageStaffTarget(session, target)) {
+        return jsonResponse({ success: false, error: 'Forbidden: Only Developer or Primary Admin can modify this Admin account.' }, 403);
       }
       target.email = cleaned;
       target.updatedAt = new Date().toISOString();
@@ -1717,6 +1730,9 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
       const staffList = await getKv(db, 'staff', []);
       const target = staffList.find(s => s.id === staffId);
       if (!target) return jsonResponse({ success: false, error: 'Staff not found.' }, 404);
+      if (!canManageStaffTarget(session, target)) {
+        return jsonResponse({ success: false, error: 'Forbidden: Only Developer or Primary Admin can reset this Admin password.' }, 403);
+      }
       const { hash, salt } = await hashPasswordEdge(newPassword);
       target.passwordHash = hash;
       target.passwordSalt = salt;
@@ -1753,7 +1769,10 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
       const staffList = await getKv(db, 'staff', []);
       const target = staffList.find(s => s.id === staffId);
       if (!target) return jsonResponse({ success: false, error: 'Staff not found.' }, 404);
-      if (target.role === 'developer') return jsonResponse({ success: false, error: 'Forbidden.' }, 403);
+      const actorIsPrimary = PRIMARY_ADMIN_EMAILS.has(String(session.email || '').toLowerCase());
+      if (!canManageStaffTarget(session, target) || (role === 'admin' && session.role !== 'developer' && !actorIsPrimary)) {
+        return jsonResponse({ success: false, error: 'Forbidden: Only Developer or Primary Admin can manage Admin roles.' }, 403);
+      }
       target.role = role;
       target.updatedAt = new Date().toISOString();
       await setKv(db, 'staff', staffList);
@@ -1773,7 +1792,7 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
       const staffList = await getKv(db, 'staff', []);
       const target = staffList.find(s => s.id === staffId);
       if (!target) return jsonResponse({ success: false, error: 'Staff not found.' }, 404);
-      if (target.role === 'developer') return jsonResponse({ success: false, error: 'Forbidden.' }, 403);
+      if (!canManageStaffTarget(session, target)) return jsonResponse({ success: false, error: 'Forbidden.' }, 403);
       target.status = normalizedStatus;
       target.updatedAt = new Date().toISOString();
       await setKv(db, 'staff', staffList);
@@ -1789,7 +1808,7 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
       const staffList = await getKv(db, 'staff', []);
       const target = staffList.find(s => s.id === staffId);
       if (!target) return jsonResponse({ success: false, error: 'Staff not found.' }, 404);
-      if (target.role === 'developer' || target.id === session.id) {
+      if (!canManageStaffTarget(session, target) || target.id === session.id) {
         return jsonResponse({ success: false, error: 'Cannot delete this account.' }, 403);
       }
       await setKv(db, 'staff', staffList.filter(s => s.id !== staffId));

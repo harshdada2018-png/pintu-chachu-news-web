@@ -5,7 +5,9 @@ import {
   ShieldAlert, Check, X, Lock, Download, Copy, Smartphone, Key,
   Eye, EyeOff
 } from 'lucide-react';
-import { fetch2faStatus, setup2faInitiate, confirm2faSetup, getSessionToken, getSessionRole } from '../../services/authClient';
+import { fetch2faStatus, setup2faInitiate, confirm2faSetup, getSessionToken, getSessionRole, getSessionStaffEmail } from '../../services/authClient';
+
+const PRIMARY_ADMIN_EMAILS = ['admin@publicspark.in', 'publicspark.in@gmail.com'];
 
 /**
  * PublicSpark Newsroom — Staff, Journalist & Permissions Desk (Task 17 Subtopic 17.4 & 17.5)
@@ -43,6 +45,9 @@ export default function StaffPermissionsDesk({ onShowToast }) {
   const [emailSuccessMsg, setEmailSuccessMsg] = useState('');
   const [emailErrorMsg, setEmailErrorMsg] = useState('');
   const currentRole = getSessionRole();
+  const currentEmail = (getSessionStaffEmail() || '').toLowerCase();
+  const isActorDeveloper = currentRole === 'developer';
+  const isActorPrimaryAdmin = PRIMARY_ADMIN_EMAILS.includes(currentEmail);
 
   // High-Privilege Administrator Escalation Confirmation state (Boss Requirement)
   const [adminEscalationTarget, setAdminEscalationTarget] = useState(null); // { staff, previousRole }
@@ -896,7 +901,8 @@ export default function StaffPermissionsDesk({ onShowToast }) {
                 </tr>
               ) : (
                 filteredStaff.map(staff => {
-                  const isPrimaryAdmin = staff.email === 'admin@publicspark.in';
+                  const isPrimaryAdmin = PRIMARY_ADMIN_EMAILS.includes(String(staff.email || '').toLowerCase());
+                  const canManageTarget = isActorDeveloper || (!isPrimaryAdmin && (staff.role !== 'admin' || isActorPrimaryAdmin));
                   return (
                     <tr key={staff.id} style={{ borderBottom: '1px solid var(--border-light)' }}>
                       {/* Name & Contact */}
@@ -944,7 +950,7 @@ export default function StaffPermissionsDesk({ onShowToast }) {
                           <select
                             value={staff.role}
                             onChange={(e) => handleRoleSelectChange(staff, e.target.value)}
-                            disabled={actionLoading === `role_${staff.id}` || isPendingStaff(staff)}
+                            disabled={actionLoading === `role_${staff.id}` || isPendingStaff(staff) || !canManageTarget}
                             style={{
                               padding: '0.35rem 0.5rem',
                               borderRadius: 'var(--radius-sm)',
@@ -1002,6 +1008,7 @@ export default function StaffPermissionsDesk({ onShowToast }) {
                       <td style={{ padding: '0.75rem 0.65rem', textAlign: 'right' }}>
                         <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: '0.35rem' }}>
                           {/* Reset Password Button */}
+                          {canManageTarget && (
                           <button
                             onClick={() => {
                               setResetModalStaff(staff);
@@ -1030,9 +1037,10 @@ export default function StaffPermissionsDesk({ onShowToast }) {
                             <KeyRound size={12} />
                             <span>Reset Pass</span>
                           </button>
+                          )}
 
-                          {/* Change Email (Admin email strictly Developer-only) */}
-                          {(currentRole === 'developer' || staff.role !== 'admin') && (
+                          {/* Change Email (Primary Admin email Developer-only; Secondary Admin email Developer/Primary Admin only) */}
+                          {canManageTarget && (
                             <button
                               onClick={() => {
                                 setEmailModalStaff(staff);
@@ -1064,7 +1072,7 @@ export default function StaffPermissionsDesk({ onShowToast }) {
                           )}
 
                           {/* Toggle Suspend / Active */}
-                          {!isPrimaryAdmin && !isPendingStaff(staff) && (
+                          {canManageTarget && !isPendingStaff(staff) && (
                             <button
                               onClick={() => handleToggleStatus(staff.id, staff.status)}
                               disabled={actionLoading === `status_${staff.id}`}
@@ -1089,7 +1097,7 @@ export default function StaffPermissionsDesk({ onShowToast }) {
                           )}
 
                           {/* Delete Staff Member */}
-                          {!isPrimaryAdmin && (
+                          {canManageTarget && (
                             <button
                               onClick={() => handleDelete(staff.id, staff.name)}
                               disabled={actionLoading === `delete_${staff.id}`}
@@ -1130,7 +1138,8 @@ export default function StaffPermissionsDesk({ onShowToast }) {
             </div>
           ) : (
             filteredStaff.map(staff => {
-              const isPrimaryAdmin = staff.email === 'admin@publicspark.in';
+              const isPrimaryAdmin = PRIMARY_ADMIN_EMAILS.includes(String(staff.email || '').toLowerCase());
+              const canManageTarget = isActorDeveloper || (!isPrimaryAdmin && (staff.role !== 'admin' || isActorPrimaryAdmin));
               return (
                 <div
                   key={`mobile_${staff.id}`}
@@ -1218,7 +1227,7 @@ export default function StaffPermissionsDesk({ onShowToast }) {
                         <select
                           value={staff.role}
                           onChange={(e) => handleRoleSelectChange(staff, e.target.value)}
-                          disabled={actionLoading === `role_${staff.id}` || isPendingStaff(staff)}
+                          disabled={actionLoading === `role_${staff.id}` || isPendingStaff(staff) || !canManageTarget}
                           style={{
                             width: '100%',
                             padding: '0.4rem 0.55rem',
@@ -1241,6 +1250,7 @@ export default function StaffPermissionsDesk({ onShowToast }) {
 
                   {/* Bottom: Action Buttons */}
                   <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', justifyContent: 'flex-end', paddingTop: '0.4rem', borderTop: '1px solid var(--border-light)' }}>
+                    {canManageTarget && (
                     <button
                       onClick={() => {
                         setResetModalStaff(staff);
@@ -1268,8 +1278,9 @@ export default function StaffPermissionsDesk({ onShowToast }) {
                       <KeyRound size={13} />
                       <span>Reset Pass</span>
                     </button>
+                    )}
 
-                    {(currentRole === 'developer' || staff.role !== 'admin') && (
+                    {canManageTarget && (
                       <button
                         onClick={() => {
                           setEmailModalStaff(staff);
@@ -1299,7 +1310,7 @@ export default function StaffPermissionsDesk({ onShowToast }) {
                       </button>
                     )}
 
-                    {!isPrimaryAdmin && !isPendingStaff(staff) && (
+                    {canManageTarget && !isPendingStaff(staff) && (
                       <button
                         onClick={() => handleToggleStatus(staff.id, staff.status)}
                         disabled={actionLoading === `status_${staff.id}`}
@@ -1321,7 +1332,7 @@ export default function StaffPermissionsDesk({ onShowToast }) {
                       </button>
                     )}
 
-                    {!isPrimaryAdmin && (
+                    {canManageTarget && (
                       <button
                         onClick={() => handleDelete(staff.id, staff.name)}
                         disabled={actionLoading === `delete_${staff.id}`}
