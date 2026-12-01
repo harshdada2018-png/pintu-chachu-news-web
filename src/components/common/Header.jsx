@@ -126,15 +126,32 @@ export default function Header({
     pa: 'pa-IN',
     or: 'or-IN',
     as: 'as-IN',
-    ur: 'ur-IN'
+    ur: 'ur-IN',
+    fr: 'fr-FR',
+    it: 'it-IT',
+    ja: 'ja-JP',
+    id: 'id-ID',
+    'zh-TW': 'zh-TW',
+    'zh-CN': 'zh-CN',
+    ru: 'ru-RU'
   };
-  const activeDateLocale = dateLocaleMap[currentLanguage] || (currentLanguage ? `${currentLanguage}-IN` : 'hi-IN');
-  const currentDate = new Date().toLocaleDateString(activeDateLocale, {
+  const activeDateLocale = dateLocaleMap[currentLanguage] || (
+    currentLanguage
+      ? (currentLanguage.includes('-') ? currentLanguage : `${currentLanguage}-IN`)
+      : 'hi-IN'
+  );
+  const dateFormatOptions = {
     weekday: 'short',
     year: 'numeric',
     month: 'short',
     day: 'numeric'
-  });
+  };
+  let currentDate;
+  try {
+    currentDate = new Date().toLocaleDateString(activeDateLocale, dateFormatOptions);
+  } catch {
+    currentDate = new Date().toLocaleDateString('en-IN', dateFormatOptions);
+  }
 
   return (
     <header style={{ width: '100%' }}>

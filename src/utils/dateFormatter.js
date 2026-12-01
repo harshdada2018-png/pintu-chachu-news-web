@@ -145,11 +145,17 @@ export function formatPublishedTime(timeStr, targetLang = 'hi') {
     if (diffDays < 7) return dict.day(diffDays);
     if (diffWeeks < 4) return dict.week(diffWeeks);
 
-    return parsedDate.toLocaleDateString(langKey === 'en' ? 'en-IN' : (langKey === 'hi' ? 'hi-IN' : `${langKey}-IN`), {
+    const localeTag = langKey === 'en' ? 'en-IN' : (langKey === 'hi' ? 'hi-IN' : `${langKey}-IN`);
+    const dateOptions = {
       year: 'numeric',
       month: 'short',
       day: 'numeric'
-    });
+    };
+    try {
+      return parsedDate.toLocaleDateString(localeTag, dateOptions);
+    } catch {
+      return parsedDate.toLocaleDateString('en-IN', dateOptions);
+    }
   }
 
   // Fallback: return original string if unrecognized
