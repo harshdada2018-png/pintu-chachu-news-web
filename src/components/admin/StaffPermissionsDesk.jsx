@@ -110,8 +110,9 @@ export default function StaffPermissionsDesk({ onShowToast }) {
     return staffList.filter(s => !s.stealth && s.role !== 'developer');
   }, [staffList]);
 
-  // Derived metrics
-  const pendingStaff = useMemo(() => visibleStaffList.filter(s => s.status === 'pending_approval'), [visibleStaffList]);
+  // Derived metrics (supports both 'pending_approval' from Node server and 'pending' from Edge D1)
+  const isPendingStaff = (s) => s?.status === 'pending_approval' || s?.status === 'pending';
+  const pendingStaff = useMemo(() => visibleStaffList.filter(isPendingStaff), [visibleStaffList]);
   const activeStaff = useMemo(() => visibleStaffList.filter(s => s.status === 'active'), [visibleStaffList]);
   const suspendedStaff = useMemo(() => visibleStaffList.filter(s => s.status === 'suspended'), [visibleStaffList]);
 
@@ -126,7 +127,7 @@ export default function StaffPermissionsDesk({ onShowToast }) {
         staff.role?.toLowerCase().includes(q);
 
       const matchesRole = roleFilter === 'all' ||
-        (roleFilter === 'pending' && staff.status === 'pending_approval') ||
+        (roleFilter === 'pending' && isPendingStaff(staff)) ||
         (roleFilter === 'suspended' && staff.status === 'suspended') ||
         (roleFilter === 'active' && staff.status === 'active') ||
         staff.role === roleFilter;
@@ -943,7 +944,7 @@ export default function StaffPermissionsDesk({ onShowToast }) {
                           <select
                             value={staff.role}
                             onChange={(e) => handleRoleSelectChange(staff, e.target.value)}
-                            disabled={actionLoading === `role_${staff.id}` || staff.status === 'pending_approval'}
+                            disabled={actionLoading === `role_${staff.id}` || isPendingStaff(staff)}
                             style={{
                               padding: '0.35rem 0.5rem',
                               borderRadius: 'var(--radius-sm)',
@@ -1063,7 +1064,7 @@ export default function StaffPermissionsDesk({ onShowToast }) {
                           )}
 
                           {/* Toggle Suspend / Active */}
-                          {!isPrimaryAdmin && staff.status !== 'pending_approval' && (
+                          {!isPrimaryAdmin && !isPendingStaff(staff) && (
                             <button
                               onClick={() => handleToggleStatus(staff.id, staff.status)}
                               disabled={actionLoading === `status_${staff.id}`}
@@ -1217,7 +1218,7 @@ export default function StaffPermissionsDesk({ onShowToast }) {
                         <select
                           value={staff.role}
                           onChange={(e) => handleRoleSelectChange(staff, e.target.value)}
-                          disabled={actionLoading === `role_${staff.id}` || staff.status === 'pending_approval'}
+                          disabled={actionLoading === `role_${staff.id}` || isPendingStaff(staff)}
                           style={{
                             width: '100%',
                             padding: '0.4rem 0.55rem',
@@ -1298,7 +1299,7 @@ export default function StaffPermissionsDesk({ onShowToast }) {
                       </button>
                     )}
 
-                    {!isPrimaryAdmin && staff.status !== 'pending_approval' && (
+                    {!isPrimaryAdmin && !isPendingStaff(staff) && (
                       <button
                         onClick={() => handleToggleStatus(staff.id, staff.status)}
                         disabled={actionLoading === `status_${staff.id}`}

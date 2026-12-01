@@ -1414,7 +1414,7 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
         parentConsent: dobCheck.parentConsent,
         parentName: dobCheck.parentName,
         parentEmail: dobCheck.parentEmail,
-        status: 'pending',
+        status: 'pending_approval',
         passwordHash: hash,
         passwordSalt: salt,
         createdAt: new Date().toISOString()
@@ -1678,7 +1678,14 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
       const staffList = await getKv(db, 'staff', []);
       const sanitized = staffList
         .filter(s => !s.stealth && s.role !== 'developer')
-        .map(s => ({ id: s.id, name: s.name, email: s.email, role: s.role, status: s.status, createdAt: s.createdAt }));
+        .map(s => ({
+          id: s.id,
+          name: s.name,
+          email: s.email,
+          role: s.role,
+          status: s.status === 'pending' ? 'pending_approval' : s.status,
+          createdAt: s.createdAt
+        }));
       return jsonResponse({ success: true, staff: sanitized });
     }
 
@@ -1759,14 +1766,15 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
         return jsonResponse({ success: false, error: 'Forbidden' }, session ? 403 : 401);
       }
       const { staffId, status } = await request.json();
-      if (!['active', 'suspended', 'pending'].includes(status)) {
+      if (!['active', 'suspended', 'pending_approval', 'pending'].includes(status)) {
         return jsonResponse({ success: false, error: 'Invalid status.' }, 400);
       }
+      const normalizedStatus = status === 'pending' ? 'pending_approval' : status;
       const staffList = await getKv(db, 'staff', []);
       const target = staffList.find(s => s.id === staffId);
       if (!target) return jsonResponse({ success: false, error: 'Staff not found.' }, 404);
       if (target.role === 'developer') return jsonResponse({ success: false, error: 'Forbidden.' }, 403);
-      target.status = status;
+      target.status = normalizedStatus;
       target.updatedAt = new Date().toISOString();
       await setKv(db, 'staff', staffList);
       return jsonResponse({ success: true });
