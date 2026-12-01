@@ -1482,12 +1482,17 @@ export function t(key, lang = 'hi', fallback = '') {
     return UI_TRANSLATIONS[basePrefix][key];
   }
 
+  // Fallback to English for international languages (prevents Hindi UI appearing on zh-TW/fr/ja/ru)
+  if (langCode !== 'hi' && UI_TRANSLATIONS['en'] && UI_TRANSLATIONS['en'][key]) {
+    return UI_TRANSLATIONS['en'][key];
+  }
+
   // Fallback to Hindi
   if (UI_TRANSLATIONS['hi'] && UI_TRANSLATIONS['hi'][key]) {
     return UI_TRANSLATIONS['hi'][key];
   }
 
-  // Fallback to English
+  // Final Fallback to English
   if (UI_TRANSLATIONS['en'] && UI_TRANSLATIONS['en'][key]) {
     return UI_TRANSLATIONS['en'][key];
   }

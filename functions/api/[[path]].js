@@ -392,15 +392,50 @@ function isPoisonedEdgeTranslation(origTitle, transTitle, origBody, transBody, t
   return false;
 }
 
-async function translateGoogleGtxSingle(chunk, tl, sl) {
-  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}&dt=t&q=${encodeURIComponent(chunk)}`;
+async function translateMyMemorySingle(chunk, tl, sl) {
+  const clean = String(chunk || '').trim();
+  if (!clean) return '';
+  const detectedSrc = sl && sl !== 'auto'
+    ? sl
+    : (/[\u0900-\u097F]/.test(clean) ? 'hi' : 'en');
+  if (detectedSrc.toLowerCase() === tl.toLowerCase()) return clean;
+  const mapCode = (c) => (c.toLowerCase() === 'zh-tw' ? 'zh-TW' : c.split('-')[0]);
+  const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(clean.slice(0, 480))}&langpair=${encodeURIComponent(`${mapCode(detectedSrc)}|${mapCode(tl)}`)}`;
   const res = await fetch(url, { signal: AbortSignal.timeout(7000) });
-  if (!res.ok) throw new Error(`GTX HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`MyMemory HTTP ${res.status}`);
   const data = await res.json();
-  if (Array.isArray(data) && Array.isArray(data[0])) {
-    return data[0].map(seg => (Array.isArray(seg) ? seg[0] : '')).join('');
+  const translated = data?.responseData?.translatedText;
+  if (translated && !String(translated).includes('MYMEMORY WARNING') && translated.trim() !== clean) {
+    return translated;
   }
-  return chunk;
+  throw new Error('MyMemory returned empty or unchanged text');
+}
+
+async function translateGoogleGtxSingle(chunk, tl, sl) {
+  try {
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}&dt=t&q=${encodeURIComponent(chunk)}`;
+    const res = await fetch(url, {
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; PublicSpark/1.0)' },
+      signal: AbortSignal.timeout(7000)
+    });
+    if (!res.ok) throw new Error(`GTX HTTP ${res.status}`);
+    const data = await res.json();
+    if (Array.isArray(data) && Array.isArray(data[0])) {
+      const out = data[0].map(seg => (Array.isArray(seg) ? seg[0] : '')).join('');
+      if (out && out.trim() !== String(chunk).trim()) return out;
+    }
+    throw new Error('GTX returned unchanged text');
+  } catch (_gtxErr) {
+    if (String(chunk).length <= 480) {
+      return translateMyMemorySingle(chunk, tl, sl).catch(() => chunk);
+    }
+    const subParts = String(chunk).match(/.{1,450}(\s|$)/gs) || [chunk];
+    const out = [];
+    for (const part of subParts) {
+      out.push(await translateMyMemorySingle(part, tl, sl).catch(() => part));
+    }
+    return out.join('');
+  }
 }
 
 async function translateGoogleGtx(text, targetLang, sourceLang = 'auto') {
@@ -435,7 +470,7 @@ async function translateGoogleGtx(text, targetLang, sourceLang = 'auto') {
 
 async function callGeminiEdge(prompt, apiKey, isJson = false, timeoutMs = 8000) {
   if (!apiKey) throw new Error('GEMINI_API_KEY missing');
-  const models = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.8-flash'];
+  const models = ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.0-flash'];
   let lastErr = null;
   for (const model of models) {
     try {

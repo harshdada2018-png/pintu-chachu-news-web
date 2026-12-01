@@ -77,12 +77,44 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
   }
 }
 
+function normalizeTargetLangCode(lang) {
+  const raw = String(lang || 'hi').trim();
+  return raw.toLowerCase() === 'zh-tw' ? 'zh-TW' : raw.toLowerCase();
+}
+
+async function translateViaBrowserGtx(text, targetLang, sourceLang = 'auto') {
+  const clean = String(text || '').trim();
+  if (!clean) return '';
+  const tl = normalizeTargetLangCode(targetLang);
+  const sl = sourceLang && sourceLang !== 'auto' ? normalizeTargetLangCode(sourceLang) : 'auto';
+  if (sl === tl) return clean;
+  try {
+    const chunks = clean.length <= 1500 ? [clean] : (clean.match(/.{1,1400}(\s|$)/gs) || [clean]);
+    const out = [];
+    for (const ch of chunks) {
+      const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}&dt=t&q=${encodeURIComponent(ch)}`;
+      const res = await fetchWithTimeout(url, { method: 'GET' }, 8000);
+      if (!res.ok) return clean;
+      const data = await res.json();
+      if (Array.isArray(data) && Array.isArray(data[0])) {
+        out.push(data[0].map(seg => (Array.isArray(seg) ? seg[0] : '')).join(''));
+      } else {
+        out.push(ch);
+      }
+    }
+    const joined = out.join('').trim();
+    return joined || clean;
+  } catch {
+    return clean;
+  }
+}
+
 /**
- * Translation worker (strictly calling backend Gemini endpoint, zero unofficial scrapers)
+ * Translation worker (backend Gemini/GTX/MyMemory with automatic browser GTX fallback)
  */
 async function translateSingleChunk(cleanText, targetLang, sourceLang = 'hi') {
   if (!cleanText || targetLang === sourceLang) return cleanText;
-  const targetCode = (targetLang === 'zh-TW' || targetLang === 'zh-tw') ? 'zh-TW' : targetLang;
+  const targetCode = normalizeTargetLangCode(targetLang);
 
   try {
     const res = await fetchWithTimeout(BACKEND_TRANSLATE_URL, {
@@ -93,7 +125,7 @@ async function translateSingleChunk(cleanText, targetLang, sourceLang = 'hi') {
 
     if (res.ok) {
       const data = await res.json();
-      if (data && data.translatedText && data.translatedText !== cleanText) {
+      if (data && data.translatedText && data.translatedText.trim() !== cleanText.trim()) {
         return data.translatedText;
       }
     }
@@ -101,7 +133,7 @@ async function translateSingleChunk(cleanText, targetLang, sourceLang = 'hi') {
     console.warn('[Gemini Translation Request]', e.message);
   }
 
-  return cleanText;
+  return translateViaBrowserGtx(cleanText, targetCode, sourceLang);
 }
 
 /**
@@ -303,7 +335,9 @@ export async function translateArticle(article, targetLang, options = { includeC
 
     if (backendRes.ok) {
       const backendData = await backendRes.json();
-      if (backendData && backendData.status === 'done' && backendData.body && !backendData.body.includes('QUERY LENGTH')) {
+      const titleChanged = backendData?.title && backendData.title.trim() !== String(article.title || '').trim();
+      const bodyChanged = !includeContent || !article.content || (backendData?.body && backendData.body.trim() !== String(article.content || '').trim());
+      if (backendData && backendData.status === 'done' && backendData.body && !backendData.body.includes('QUERY LENGTH') && (titleChanged || bodyChanged)) {
         const result = {
           ...article,
           title: backendData.title || article.title,
@@ -321,7 +355,28 @@ export async function translateArticle(article, targetLang, options = { includeC
       }
     }
 
-    // Rule: If translation failed or validation failed, do NOT save anything; cleanly return original Hindi article
+    // Browser-side Google GTX fallback when backend edge translation returns unchanged text
+    const [bTitle, bSummary, bSubTitle, bBody] = await Promise.all([
+      translateViaBrowserGtx(article.title, targetLang, sourceLang),
+      article.summary ? translateViaBrowserGtx(article.summary, targetLang, sourceLang) : Promise.resolve(''),
+      article.sub_title ? translateViaBrowserGtx(article.sub_title, targetLang, sourceLang) : Promise.resolve(''),
+      includeContent && article.content ? translateViaBrowserGtx(article.content, targetLang, sourceLang) : Promise.resolve(article.content || '')
+    ]);
+    if ((bTitle && bTitle !== article.title) || (bBody && bBody !== article.content)) {
+      const fallbackResult = {
+        ...article,
+        title: bTitle || article.title,
+        summary: bSummary || article.summary,
+        sub_title: bSubTitle || article.sub_title,
+        content: bBody || article.content,
+        originalLanguage: article.originalLanguage || 'hi',
+        currentLanguage: targetLang
+      };
+      cacheArticleObject(articleId, targetLang, fallbackResult);
+      return fallbackResult;
+    }
+
+    // Rule: If translation failed or validation failed, do NOT save anything; cleanly return original article
     return article;
   } catch (err) {
     console.warn('Translation call failed or timed out. Serving original Hindi article:', err.message);
@@ -339,9 +394,9 @@ export async function translateHeadlinesOnly(articles, targetLang) {
     return articles;
   }
 
-  const normalizedTarget = (targetLang || 'hi').toLowerCase();
+  const normalizedTarget = normalizeTargetLangCode(targetLang || 'hi');
   const sourceLang = (articles[0]?.originalLanguage || 'hi').toLowerCase();
-  if (normalizedTarget === sourceLang) return articles;
+  if (normalizedTarget.toLowerCase() === sourceLang) return articles;
 
   // 1. Single Fast Request: Retrieve pre-translated articles from backend cache (0ms, 0 AI calls)
   try {
@@ -370,8 +425,9 @@ export async function translateHeadlinesOnly(articles, targetLang) {
           return (!preTrans || preTrans.title === art.title) && (art.originalLanguage || 'hi').toLowerCase() !== normalizedTarget;
         });
 
-        // 3. If uncached visible stories exist, translate them in 1 single Gemini batch call
+        // 3. If uncached visible stories exist, translate them in 1 single batch call
         if (uncachedVisible.length > 0) {
+          const origTitles = new Map(uncachedVisible.map(u => [String(u.id), u.title]));
           try {
             const batchRes = await fetch('/api/translate/batch', {
               method: 'POST',
@@ -401,6 +457,30 @@ export async function translateHeadlinesOnly(articles, targetLang) {
             }
           } catch (batchErr) {
             console.warn('[Batch Translation Request Error]:', batchErr.message);
+          }
+
+          // 4. Browser GTX fallback for any visible headlines still untranslated
+          const stillUntranslated = merged.slice(0, 10).filter(art => {
+            const orig = origTitles.get(String(art.id));
+            return orig && art.title === orig && (art.originalLanguage || 'hi').toLowerCase() !== normalizedTarget.toLowerCase();
+          });
+          if (stillUntranslated.length > 0) {
+            const browserTranslated = await Promise.all(stillUntranslated.map(async (art) => {
+              const artSrc = (art.originalLanguage || sourceLang || 'auto').toLowerCase();
+              const [tTitle, tSummary] = await Promise.all([
+                translateViaBrowserGtx(art.title, normalizedTarget, artSrc),
+                art.summary ? translateViaBrowserGtx(art.summary, normalizedTarget, artSrc) : Promise.resolve('')
+              ]);
+              return { id: String(art.id), title: tTitle, summary: tSummary };
+            }));
+            const bMap = new Map(browserTranslated.map(x => [x.id, x]));
+            merged = merged.map(art => {
+              const bItem = bMap.get(String(art.id));
+              if (bItem && bItem.title && bItem.title !== art.title) {
+                return { ...art, title: bItem.title, summary: bItem.summary || art.summary };
+              }
+              return art;
+            });
           }
         }
 
