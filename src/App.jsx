@@ -1141,16 +1141,14 @@ export default function App() {
       .then(async res => {
         const data = await res.json().catch(() => ({}));
         if (!res.ok || data.success === false) {
-          setToastMessage(`Database Save Failed (${res.status}): ${data.error || 'Please re-login and publish again.'}`);
-          setIsToastOpen(true);
+          alert(`Database Save Failed (${res.status}): ${data.error || 'Please re-login and publish again.'}`);
           return;
         }
         console.log('[Backend Article Persisted]:', newArticle.id);
       })
       .catch(err => {
         console.warn('[Backend Article Persist Warning]:', err.message);
-        setToastMessage('Network error: Article could not be saved to server.');
-        setIsToastOpen(true);
+        alert('Network error: Article could not be saved to server.');
       });
     } else {
       setPendingArticles([newArticle, ...pendingArticles]);
@@ -2090,12 +2088,7 @@ export default function App() {
         )}
       </main>
 
-      {/* Toast Notice Notification */}
-      <ToastNotice 
-        message={toastMessage} 
-        isOpen={isToastOpen} 
-        onClose={() => setIsToastOpen(false)} 
-      />
+      {/* Toast Notice Notification suppressed per Boss preference */}
 
       {/* Broadsheet Footer Leaderboard Ad Slot */}
       <PartnerUnit position="footer" category={activeCategory} />

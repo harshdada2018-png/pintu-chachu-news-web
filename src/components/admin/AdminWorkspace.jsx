@@ -14,6 +14,7 @@ import LiveUpdatesModal from './LiveUpdatesModal';
 import GrievanceDesk from './GrievanceDesk';
 import DeveloperRescueDesk from './DeveloperRescueDesk';
 import ConfidentialTipsDesk from './ConfidentialTipsDesk';
+import { uploadCompressedImageFile } from '../../services/mediaService';
 
 /**
  * Format ISO / datetime-local string to clean Indian standard readable format (e.g. 4 Nov 2026, 07:00 AM)
@@ -92,6 +93,9 @@ function StoryEditorModal({ article, categories, onClose, onSave, onOpenRevision
     format: article?.format || (article?.video_url ? 'video' : 'standard'),
     live_status: article?.live_status || 'active',
     featured_image: article?.featured_image || '',
+    gallery_images: Array.isArray(article?.gallery_images)
+      ? article.gallery_images.map(g => (typeof g === 'string' ? { url: g, caption: '' } : g)).filter(g => g?.url)
+      : (article?.featured_image ? [{ url: article.featured_image, caption: article?.image_caption || '' }] : []),
     video_url: article?.video_url || '',
     image_caption: article?.image_caption || '',
     media_credits: article?.media_credits || 'PublicSpark News',
@@ -109,6 +113,50 @@ function StoryEditorModal({ article, categories, onClose, onSave, onOpenRevision
   const [newSourceUrl, setNewSourceUrl] = useState('');
   const [newSourceType, setNewSourceType] = useState('Official Press Release');
   const [newSourcePublisher, setNewSourcePublisher] = useState('');
+  const [isUploadingGallery, setIsUploadingGallery] = useState(false);
+
+  const handleAdminMultiImageUpload = async (e) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    const currentGallery = Array.isArray(formData.gallery_images) ? formData.gallery_images : [];
+    const remainingSlots = Math.max(0, 10 - currentGallery.length);
+    if (remainingSlots === 0) {
+      alert('Maximum 10 images allowed per article.');
+      if (e?.target) e.target.value = '';
+      return;
+    }
+    try {
+      setIsUploadingGallery(true);
+      const uploaded = [];
+      for (const file of files.slice(0, remainingSlots)) {
+        const res = await uploadCompressedImageFile(file, 'admin');
+        if (res?.url) uploaded.push({ url: res.url, caption: '' });
+      }
+      if (uploaded.length > 0) {
+        setFormData(prev => {
+          const existing = Array.isArray(prev.gallery_images) ? prev.gallery_images : [];
+          const seen = new Set(existing.map(it => it.url));
+          const merged = [...existing];
+          for (const item of uploaded) {
+            if (!seen.has(item.url)) {
+              seen.add(item.url);
+              merged.push(item);
+            }
+          }
+          return {
+            ...prev,
+            featured_image: prev.featured_image || uploaded[0].url,
+            gallery_images: merged.slice(0, 10)
+          };
+        });
+      }
+    } catch (err) {
+      alert(err?.message ? `Failed to process image: ${err.message}` : 'Failed to process image.');
+    } finally {
+      setIsUploadingGallery(false);
+      if (e?.target) e.target.value = '';
+    }
+  };
 
   const SOURCE_PRESETS = [
     {
@@ -636,27 +684,56 @@ function StoryEditorModal({ article, categories, onClose, onSave, onOpenRevision
               <label style={{ fontSize: '0.85rem', fontWeight: '800', color: 'var(--text-main)', margin: 0 }}>
                 Featured Cover Image
               </label>
-              <button
-                type="button"
-                disabled={!formData.originalLanguage}
-                onClick={() => setIsMediaPickerOpen(true)}
-                className="btn btn-outline"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.35rem',
-                  fontSize: '0.75rem',
-                  fontWeight: '800',
-                  padding: '0.25rem 0.65rem',
-                  background: 'var(--bg-secondary)',
-                  borderColor: 'var(--accent-blue)',
-                  color: 'var(--accent-blue)',
-                  cursor: formData.originalLanguage ? 'pointer' : 'not-allowed'
-                }}
-              >
-                <ImageIcon size={13} />
-                <span>Choose from Media Library</span>
-              </button>
+              <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                <label
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.35rem',
+                    fontSize: '0.75rem',
+                    fontWeight: '800',
+                    padding: '0.25rem 0.65rem',
+                    borderRadius: 'var(--radius-sm)',
+                    border: '1px solid var(--accent-crimson)',
+                    background: 'var(--bg-secondary)',
+                    color: 'var(--accent-crimson)',
+                    cursor: formData.originalLanguage && !isUploadingGallery ? 'pointer' : 'not-allowed',
+                    opacity: formData.originalLanguage ? 1 : 0.6
+                  }}
+                >
+                  <Plus size={13} />
+                  <span>{isUploadingGallery ? 'Uploading...' : 'Upload Photos (Multi)'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    disabled={!formData.originalLanguage || isUploadingGallery}
+                    onChange={handleAdminMultiImageUpload}
+                    style={{ display: 'none' }}
+                  />
+                </label>
+                <button
+                  type="button"
+                  disabled={!formData.originalLanguage}
+                  onClick={() => setIsMediaPickerOpen(true)}
+                  className="btn btn-outline"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.35rem',
+                    fontSize: '0.75rem',
+                    fontWeight: '800',
+                    padding: '0.25rem 0.65rem',
+                    background: 'var(--bg-secondary)',
+                    borderColor: 'var(--accent-blue)',
+                    color: 'var(--accent-blue)',
+                    cursor: formData.originalLanguage ? 'pointer' : 'not-allowed'
+                  }}
+                >
+                  <ImageIcon size={13} />
+                  <span>Choose from Media Library</span>
+                </button>
+              </div>
             </div>
 
             <input
@@ -694,6 +771,45 @@ function StoryEditorModal({ article, categories, onClose, onSave, onOpenRevision
             {formData.featured_image && (
               <div style={{ marginTop: '0.6rem', height: '120px', borderRadius: 'var(--radius-sm)', overflow: 'hidden', border: '1px solid var(--border-light)' }}>
                 <img src={formData.featured_image} alt="Cover preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              </div>
+            )}
+
+            {Array.isArray(formData.gallery_images) && formData.gallery_images.length > 0 && (
+              <div style={{ marginTop: '0.6rem' }}>
+                <div style={{ fontSize: '0.725rem', fontWeight: '800', color: 'var(--text-subtle)', marginBottom: '0.35rem' }}>
+                  Article Gallery ({formData.gallery_images.length}/10 — click thumbnail to set Cover)
+                </div>
+                <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                  {formData.gallery_images.map((item, idx) => {
+                    const isCover = formData.featured_image === item.url;
+                    return (
+                      <div key={`${item.url}-${idx}`} style={{ position: 'relative', width: '74px', height: '60px', borderRadius: 'var(--radius-sm)', overflow: 'hidden', border: isCover ? '2px solid var(--accent-crimson)' : '1px solid var(--border-medium)' }}>
+                        <img
+                          src={item.url}
+                          alt={`Gallery ${idx + 1}`}
+                          onClick={() => setFormData(prev => ({ ...prev, featured_image: item.url }))}
+                          style={{ width: '100%', height: '100%', objectFit: 'cover', cursor: 'pointer' }}
+                          title="Click to set as Cover Image"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setFormData(prev => {
+                            const next = (prev.gallery_images || []).filter((_, i) => i !== idx);
+                            return {
+                              ...prev,
+                              gallery_images: next,
+                              featured_image: isCover ? (next[0]?.url || '') : prev.featured_image
+                            };
+                          })}
+                          style={{ position: 'absolute', top: '2px', right: '2px', background: 'rgba(0,0,0,0.75)', color: '#fff', border: 'none', borderRadius: '3px', padding: '2px 4px', cursor: 'pointer', lineHeight: 1 }}
+                          title="Remove from gallery"
+                        >
+                          <X size={11} />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             )}
 
@@ -1073,12 +1189,18 @@ function StoryEditorModal({ article, categories, onClose, onSave, onOpenRevision
               <MediaLibraryDesk
                 currentRole={currentRole}
                 onSelectAssetForStory={(asset) => {
-                  setFormData(prev => ({
-                    ...prev,
-                    featured_image: asset.url,
-                    image_caption: asset.caption || prev.image_caption || '',
-                    media_credits: asset.credit || prev.media_credits || 'PublicSpark News'
-                  }));
+                  setFormData(prev => {
+                    const existing = Array.isArray(prev.gallery_images) ? prev.gallery_images : [];
+                    const hasAsset = existing.some(it => it.url === asset.url);
+                    const nextGallery = hasAsset ? existing : [...existing, { url: asset.url, caption: asset.caption || '' }].slice(0, 10);
+                    return {
+                      ...prev,
+                      featured_image: prev.featured_image || asset.url,
+                      gallery_images: nextGallery,
+                      image_caption: asset.caption || prev.image_caption || '',
+                      media_credits: asset.credit || prev.media_credits || 'PublicSpark News'
+                    };
+                  });
                   setIsMediaPickerOpen(false);
                 }}
               />

@@ -52,6 +52,15 @@ export default function ArticleReader({ article, articles = [], onBack, onSelect
   const sessionIdRef = useRef(null);
   const startTimeRef = useRef(Date.now());
   const maxScrollRef = useRef(0);
+  const galleryTrackRef = useRef(null);
+  const [activeSlideIndex, setActiveSlideIndex] = useState(0);
+
+  useEffect(() => {
+    setActiveSlideIndex(0);
+    if (galleryTrackRef.current) {
+      galleryTrackRef.current.scrollTo({ left: 0 });
+    }
+  }, [article?.id]);
 
   // Dynamic real-time article translation when language changes or article opens
   useEffect(() => {
@@ -755,21 +764,189 @@ export default function ArticleReader({ article, articles = [], onBack, onSelect
             <VideoEmbedPlayer videoUrlOrId={activeArticle.video_url} title={activeArticle.title} />
           )}
 
-          {/* Hero Featured Media Image */}
-          {activeArticle.featured_image && (
-            <figure style={{ margin: '1.5rem 0' }}>
-              <img 
-                src={activeArticle.featured_image} 
-                alt={activeArticle.title} 
-                style={{ width: '100%', maxHeight: '480px', objectFit: 'cover', borderRadius: 'var(--radius-md)' }}
-              />
-              {(activeArticle.image_caption || activeArticle.media_credits) && (
-                <figcaption style={{ fontSize: '0.8rem', color: 'var(--text-subtle)', marginTop: '0.5rem', fontStyle: 'italic' }}>
-                  {activeArticle.image_caption} — <span style={{ fontWeight: '600' }}>Credit: {activeArticle.media_credits}</span>
-                </figcaption>
-              )}
-            </figure>
-          )}
+          {/* Hero Featured Media Image / Multi-Image Swipe & Scroll Carousel */}
+          {(() => {
+            const rawGallery = Array.isArray(activeArticle.gallery_images)
+              ? activeArticle.gallery_images
+                  .map(g => (typeof g === 'string' ? { url: g, caption: '' } : g))
+                  .filter(g => g && g.url)
+              : [];
+            const mediaSlides = [];
+            const seenUrls = new Set();
+            if (activeArticle.featured_image) {
+              seenUrls.add(activeArticle.featured_image);
+              mediaSlides.push({ url: activeArticle.featured_image, caption: activeArticle.image_caption || '' });
+            }
+            for (const g of rawGallery) {
+              if (!seenUrls.has(g.url)) {
+                seenUrls.add(g.url);
+                mediaSlides.push({ url: g.url, caption: g.caption || '' });
+              }
+            }
+            if (mediaSlides.length === 0) return null;
+
+            const scrollToSlide = (idx) => {
+              const bounded = Math.max(0, Math.min(mediaSlides.length - 1, idx));
+              setActiveSlideIndex(bounded);
+              const track = galleryTrackRef.current;
+              if (track) {
+                track.scrollTo({ left: bounded * track.clientWidth, behavior: 'smooth' });
+              }
+            };
+
+            const activeCaption = mediaSlides[activeSlideIndex]?.caption || activeArticle.image_caption;
+
+            return (
+              <figure style={{ margin: '1.5rem 0', maxWidth: '100%', overflow: 'hidden' }}>
+                {mediaSlides.length === 1 ? (
+                  <img
+                    src={mediaSlides[0].url}
+                    alt={activeArticle.title}
+                    style={{ width: '100%', maxHeight: '480px', objectFit: 'cover', borderRadius: 'var(--radius-md)', display: 'block' }}
+                  />
+                ) : (
+                  <div>
+                    <div style={{ position: 'relative', borderRadius: 'var(--radius-md)', overflow: 'hidden', background: 'var(--bg-secondary)' }}>
+                      <div
+                        ref={galleryTrackRef}
+                        onScroll={(e) => {
+                          const el = e.currentTarget;
+                          if (el.clientWidth > 0) {
+                            const nextIdx = Math.round(el.scrollLeft / el.clientWidth);
+                            if (nextIdx !== activeSlideIndex && nextIdx >= 0 && nextIdx < mediaSlides.length) {
+                              setActiveSlideIndex(nextIdx);
+                            }
+                          }
+                        }}
+                        style={{
+                          display: 'flex',
+                          overflowX: 'auto',
+                          scrollSnapType: 'x mandatory',
+                          WebkitOverflowScrolling: 'touch',
+                          scrollbarWidth: 'none',
+                          msOverflowStyle: 'none'
+                        }}
+                      >
+                        {mediaSlides.map((slide, idx) => (
+                          <div
+                            key={`${slide.url}-${idx}`}
+                            style={{ flex: '0 0 100%', minWidth: '100%', scrollSnapAlign: 'start' }}
+                          >
+                            <img
+                              src={slide.url}
+                              alt={`${activeArticle.title} - ${idx + 1}`}
+                              loading={idx === 0 ? 'eager' : 'lazy'}
+                              style={{ width: '100%', height: 'clamp(220px, 52vw, 460px)', objectFit: 'cover', display: 'block' }}
+                            />
+                          </div>
+                        ))}
+                      </div>
+
+                      <div style={{
+                        position: 'absolute',
+                        top: '12px',
+                        right: '12px',
+                        background: 'rgba(0, 0, 0, 0.72)',
+                        color: '#FFFFFF',
+                        padding: '0.25rem 0.65rem',
+                        borderRadius: '999px',
+                        fontSize: '0.75rem',
+                        fontWeight: '800',
+                        pointerEvents: 'none'
+                      }}>
+                        {activeSlideIndex + 1} / {mediaSlides.length}
+                      </div>
+
+                      {activeSlideIndex > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => scrollToSlide(activeSlideIndex - 1)}
+                          aria-label="Previous image"
+                          style={{
+                            position: 'absolute',
+                            left: '10px',
+                            top: '50%',
+                            transform: 'translateY(-50%)',
+                            width: '44px',
+                            height: '44px',
+                            borderRadius: '50%',
+                            border: '1px solid rgba(255,255,255,0.35)',
+                            background: 'rgba(0, 0, 0, 0.65)',
+                            color: '#FFFFFF',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          <ArrowLeft size={18} />
+                        </button>
+                      )}
+
+                      {activeSlideIndex < mediaSlides.length - 1 && (
+                        <button
+                          type="button"
+                          onClick={() => scrollToSlide(activeSlideIndex + 1)}
+                          aria-label="Next image"
+                          style={{
+                            position: 'absolute',
+                            right: '10px',
+                            top: '50%',
+                            transform: 'translateY(-50%)',
+                            width: '44px',
+                            height: '44px',
+                            borderRadius: '50%',
+                            border: '1px solid rgba(255,255,255,0.35)',
+                            background: 'rgba(0, 0, 0, 0.65)',
+                            color: '#FFFFFF',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          <ArrowRight size={18} />
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Clickable Thumbnail Strip */}
+                    <div style={{ display: 'flex', gap: '0.5rem', overflowX: 'auto', paddingTop: '0.6rem', scrollbarWidth: 'thin' }}>
+                      {mediaSlides.map((slide, idx) => (
+                        <button
+                          key={`thumb-${slide.url}-${idx}`}
+                          type="button"
+                          onClick={() => scrollToSlide(idx)}
+                          aria-label={`View image ${idx + 1}`}
+                          style={{
+                            padding: 0,
+                            border: idx === activeSlideIndex ? '2px solid var(--accent-crimson)' : '1px solid var(--border-medium)',
+                            borderRadius: 'var(--radius-sm)',
+                            overflow: 'hidden',
+                            width: '68px',
+                            height: '48px',
+                            flexShrink: 0,
+                            cursor: 'pointer',
+                            opacity: idx === activeSlideIndex ? 1 : 0.72,
+                            background: 'transparent'
+                          }}
+                        >
+                          <img src={slide.url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {(activeCaption || activeArticle.media_credits) && (
+                  <figcaption style={{ fontSize: '0.8rem', color: 'var(--text-subtle)', marginTop: '0.5rem', fontStyle: 'italic' }}>
+                    {activeCaption}{activeCaption && activeArticle.media_credits ? ' — ' : ''}
+                    {activeArticle.media_credits && <span style={{ fontWeight: '600' }}>Credit: {activeArticle.media_credits}</span>}
+                  </figcaption>
+                )}
+              </figure>
+            );
+          })()}
 
           {/* Executive 30-Second Briefing Box */}
           {(activeArticle.summary || activeArticle.sub_title) && (

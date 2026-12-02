@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { PenTool, FileText, Send, CheckCircle, Clock, AlertCircle, Image as ImageIcon, Sparkles, Plus, Trash2, Check, RefreshCw, Languages, Lock, FolderOpen, X, Radio, Edit3, XCircle, ShieldCheck, UserCheck } from 'lucide-react';
 import { DEFAULT_NEWSROOM_CATEGORIES } from '../../services/taxonomyService';
-import { compressImageToWebP } from '../../services/mediaService';
+import { uploadCompressedImageFile } from '../../services/mediaService';
 import { SUPPORTED_LANGUAGES } from '../../services/translationService';
 import { getSessionStaffName, getSessionStaffEmail } from '../../services/authClient';
 import MediaLibraryDesk from '../admin/MediaLibraryDesk';
@@ -49,8 +49,9 @@ export default function ReporterWorkspace({
   const [format, setFormat] = useState(initialDraft?.format || 'standard');
   const [liveStatus, setLiveStatus] = useState(initialDraft?.liveStatus || 'active');
   
-  // Image with Caption & Credit
+  // Image with Caption, Credit & Multi-Image Gallery
   const [imagePreview, setImagePreview] = useState(initialDraft?.imagePreview || null);
+  const [galleryImages, setGalleryImages] = useState(Array.isArray(initialDraft?.galleryImages) ? initialDraft.galleryImages : []);
   const [imageCaption, setImageCaption] = useState(initialDraft?.imageCaption || '');
   const [mediaCredits, setMediaCredits] = useState(initialDraft?.mediaCredits || 'PublicSpark Bureau');
   const [isCompressing, setIsCompressing] = useState(false);
@@ -317,52 +318,65 @@ export default function ReporterWorkspace({
     } catch(e) {}
   }, [myStories, STORAGE_KEY]);
 
-  // Image Upload Processing
+  // Multi-Image Upload Processing (Max 10 images per story)
   const handleImageChange = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
 
+    const remainingSlots = Math.max(0, 10 - galleryImages.length);
+    if (remainingSlots === 0) {
+      alert('एक समाचार में अधिकतम 10 फ़ोटो ही अपलोड किए जा सकते हैं।');
+      if (e?.target) e.target.value = '';
+      return;
+    }
+
+    const batch = files.slice(0, remainingSlots);
     try {
       setIsCompressing(true);
-      setIsImageReady(false);
-      const result = await compressImageToWebP(file, 200, 1200);
-      setImageStats({
-        originalKB: result.originalKB,
-        compressedKB: result.compressedKB,
-        savedPercent: Math.max(0, Math.round(((result.originalKB - result.compressedKB) / result.originalKB) * 100))
-      });
+      let firstUploaded = null;
+      let totalOrig = 0;
+      let totalComp = 0;
+      const newItems = [];
 
-      // Upload compressed WebP to backend for persistent standalone URL
-      let finalImageUrl = result.dataUrl;
-      try {
-        const uploadRes = await fetch('/api/upload/image', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            imageBase64: result.dataUrl,
-            articleId: 'reporter'
-          })
-        });
-        if (uploadRes.ok) {
-          const uploadData = await uploadRes.json();
-          if (uploadData && uploadData.url) {
-            finalImageUrl = uploadData.url;
-          }
-        }
-      } catch (uploadErr) {
-        console.warn('[Image Upload Backend Fallback to local DataURL]:', uploadErr.message);
+      for (const file of batch) {
+        const res = await uploadCompressedImageFile(file, 'reporter');
+        if (!firstUploaded) firstUploaded = res.url;
+        totalOrig += res.originalKB || 0;
+        totalComp += res.compressedKB || 0;
+        newItems.push({ url: res.url, caption: '' });
       }
 
-      setImagePreview(finalImageUrl);
-      setIsImageReady(true);
-      if (!imageCaption && title) {
-        setImageCaption(title);
+      if (newItems.length > 0) {
+        setGalleryImages(prev => {
+          const seen = new Set(prev.map(it => it.url));
+          const merged = [...prev];
+          for (const item of newItems) {
+            if (!seen.has(item.url)) {
+              seen.add(item.url);
+              merged.push(item);
+            }
+          }
+          return merged.slice(0, 10);
+        });
+        if (!imagePreview && firstUploaded) {
+          setImagePreview(firstUploaded);
+        }
+        setIsImageReady(true);
+        setImageStats({
+          originalKB: parseFloat(totalOrig.toFixed(1)),
+          compressedKB: parseFloat(totalComp.toFixed(1)),
+          savedPercent: totalOrig > 0 ? Math.max(0, Math.round(((totalOrig - totalComp) / totalOrig) * 100)) : 0
+        });
+        if (!imageCaption && title) {
+          setImageCaption(title);
+        }
       }
     } catch (err) {
       console.error('Image upload error:', err);
-      alert('Failed to process image. Please try another file.');
+      alert(err?.message ? `Failed to process image: ${err.message}` : 'Failed to process image. Please try another file.');
     } finally {
       setIsCompressing(false);
+      if (e?.target) e.target.value = '';
     }
   };
 
@@ -446,8 +460,13 @@ export default function ReporterWorkspace({
     setVideoUrl(story.video_url || story.videoUrl || '');
     setFormat(story.format || 'standard');
     setLiveStatus(story.live_status || 'active');
-    setImagePreview(story.featured_image || story.imagePreview || null);
-    setIsImageReady(!!(story.featured_image || story.imagePreview));
+    const existingGallery = Array.isArray(story.gallery_images)
+      ? story.gallery_images.map(g => (typeof g === 'string' ? { url: g, caption: '' } : g)).filter(g => g?.url)
+      : [];
+    const coverUrl = story.featured_image || story.imagePreview || existingGallery[0]?.url || null;
+    setImagePreview(coverUrl);
+    setGalleryImages(existingGallery.length > 0 ? existingGallery : (coverUrl ? [{ url: coverUrl, caption: '' }] : []));
+    setIsImageReady(!!coverUrl);
     setImageCaption(story.image_caption || story.imageCaption || '');
     setMediaCredits(story.media_credits || story.mediaCredits || 'PublicSpark Bureau');
     setHighlights(story.highlights || []);
@@ -470,6 +489,7 @@ export default function ReporterWorkspace({
     setMediaCredits('PublicSpark Bureau');
     setTags('News, Ground Report, Verified');
     setImagePreview(null);
+    setGalleryImages([]);
     setIsImageReady(false);
     setHighlights([]);
     setSources([]);
@@ -512,7 +532,10 @@ export default function ReporterWorkspace({
       live_status: format === 'live' ? liveStatus : null,
       live_updates: [],
       video_url: videoUrl.trim() || null,
-      featured_image: imagePreview || '',
+      featured_image: imagePreview || galleryImages[0]?.url || '',
+      gallery_images: galleryImages.length > 0
+        ? galleryImages
+        : (imagePreview ? [{ url: imagePreview, caption: imageCaption || '' }] : []),
       image_caption: imageCaption || title,
       media_credits: mediaCredits || 'PublicSpark Bureau',
       author: {
@@ -574,6 +597,7 @@ export default function ReporterWorkspace({
     setMediaCredits('PublicSpark Bureau');
     setTags('News, Ground Report, Verified');
     setImagePreview(null);
+    setGalleryImages([]);
     setIsImageReady(false);
     setHighlights([]);
     setSources([]);
@@ -978,6 +1002,7 @@ export default function ReporterWorkspace({
                 <input 
                   type="file" 
                   accept="image/*" 
+                  multiple
                   disabled={!originalLanguage}
                   onChange={handleImageChange}
                   style={{ marginBottom: '0.75rem', cursor: originalLanguage ? 'pointer' : 'not-allowed' }}
@@ -989,32 +1014,44 @@ export default function ReporterWorkspace({
                   </div>
                 )}
 
-                {imagePreview && (
-                  <div style={{ marginBottom: '0.75rem', position: 'relative', display: 'inline-block' }}>
-                    <img src={imagePreview} alt="Preview" style={{ height: '140px', borderRadius: 'var(--radius-sm)', objectFit: 'cover' }} />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setImagePreview(null);
-                        setIsImageReady(false);
-                        setImageStats(null);
-                      }}
-                      style={{
-                        position: 'absolute',
-                        top: '4px',
-                        right: '4px',
-                        background: 'rgba(0,0,0,0.7)',
-                        color: '#fff',
-                        border: 'none',
-                        borderRadius: '3px',
-                        padding: '2px 5px',
-                        fontSize: '0.7rem',
-                        cursor: 'pointer'
-                      }}
-                      title="फ़ोटो हटाएं"
-                    >
-                      <X size={12} />
-                    </button>
+                {(imagePreview || galleryImages.length > 0) && (
+                  <div style={{ marginBottom: '0.75rem' }}>
+                    {imagePreview && (
+                      <div style={{ position: 'relative', display: 'inline-block', marginBottom: '0.5rem' }}>
+                        <img src={imagePreview} alt="Cover Preview" style={{ height: '140px', borderRadius: 'var(--radius-sm)', objectFit: 'cover' }} />
+                        <span style={{ position: 'absolute', bottom: '6px', left: '6px', background: 'rgba(0,0,0,0.72)', color: '#fff', fontSize: '0.65rem', fontWeight: '800', padding: '2px 6px', borderRadius: '4px' }}>
+                          Cover Photo ({galleryImages.length || 1})
+                        </span>
+                      </div>
+                    )}
+                    {galleryImages.length > 0 && (
+                      <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.35rem' }}>
+                        {galleryImages.map((item, idx) => {
+                          const isCover = (imagePreview || galleryImages[0]?.url) === item.url;
+                          return (
+                            <div key={`${item.url}-${idx}`} style={{ position: 'relative', width: '78px', height: '64px', borderRadius: 'var(--radius-sm)', overflow: 'hidden', border: isCover ? '2px solid var(--accent-crimson)' : '1px solid var(--border-medium)' }}>
+                              <img src={item.url} alt={`Gallery ${idx + 1}`} style={{ width: '100%', height: '100%', objectFit: 'cover', cursor: 'pointer' }} onClick={() => setImagePreview(item.url)} title="Click to set as Cover Photo" />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const next = galleryImages.filter((_, i) => i !== idx);
+                                  setGalleryImages(next);
+                                  if (isCover) {
+                                    setImagePreview(next[0]?.url || null);
+                                  }
+                                  setIsImageReady(next.length > 0);
+                                  if (next.length === 0) setImageStats(null);
+                                }}
+                                style={{ position: 'absolute', top: '2px', right: '2px', background: 'rgba(0,0,0,0.75)', color: '#fff', border: 'none', borderRadius: '3px', padding: '2px 4px', cursor: 'pointer', lineHeight: 1 }}
+                                title="फ़ोटो हटाएं"
+                              >
+                                <X size={11} />
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                     {imageStats && (
                       <div style={{ marginTop: '0.4rem', fontSize: '0.75rem', color: '#047857', background: '#ECFDF5', padding: '0.25rem 0.6rem', borderRadius: '4px', border: '1px solid #A7F3D0', fontWeight: '700', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
                         <Check size={13} /> WebP संपीड़ित: {imageStats.compressedKB} KB (मूल: {imageStats.originalKB} KB — {imageStats.savedPercent}% हल्की)
@@ -1554,9 +1591,13 @@ export default function ReporterWorkspace({
             <MediaLibraryDesk
               currentRole="Reporter"
               onSelectAssetForStory={(asset) => {
-                setImagePreview(asset.url);
+                setGalleryImages(prev => {
+                  if (prev.some(it => it.url === asset.url)) return prev;
+                  return [...prev, { url: asset.url, caption: asset.caption || '' }].slice(0, 10);
+                });
+                if (!imagePreview) setImagePreview(asset.url);
                 setIsImageReady(true);
-                if (asset.caption) setImageCaption(asset.caption);
+                if (asset.caption && !imageCaption) setImageCaption(asset.caption);
                 if (asset.credit) setMediaCredits(asset.credit);
                 setIsMediaPickerOpen(false);
               }}

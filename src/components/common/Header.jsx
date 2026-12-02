@@ -158,44 +158,45 @@ export default function Header({
       {/* Sovereign Compact Mobile App Bar (<= 768px Only) */}
       {/* Sovereign Compact Mobile App Bar (<= 768px Only - Fixed at top: 0, 0 overlap) */}
       <div className="mobile-app-header-wrapper show-on-mobile">
-        <div className="mobile-app-header">
-          {/* Left: Menu & Brand Logo */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
+        <div className="mobile-app-header" style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center' }}>
+          {/* Left: Hamburger Menu */}
+          <div style={{ display: 'flex', alignItems: 'center', justifySelf: 'start' }}>
             <button
               className="mobile-hamburger-btn"
               onClick={() => setIsMobileMenuOpen(true)}
               aria-label="Open Newsroom Navigation Drawer"
             >
-              <Menu size={20} />
+              <Menu size={19} />
             </button>
-            <a 
-              href="#" 
-              onClick={(e) => { e.preventDefault(); onNavigate('home'); }} 
-              style={{ display: 'flex', alignItems: 'center', textDecoration: 'none', flexShrink: 0 }}
-              title="PublicSpark Home"
-            >
-              <img 
-                src="/logo.png" 
-                alt="PUBLIC SPARK" 
-                style={{ 
-                  height: '28px', 
-                  maxWidth: '85px',
-                  width: 'auto', 
-                  objectFit: 'contain',
-                  mixBlendMode: theme === 'dark' ? 'normal' : 'multiply',
-                  background: theme === 'dark' ? '#FFFFFF' : 'transparent',
-                  padding: theme === 'dark' ? '2px 6px' : '0',
-                  borderRadius: theme === 'dark' ? 'var(--radius-sm)' : '0'
-                }} 
-              />
-            </a>
           </div>
 
-          {/* Right: Language Pill, Search & Dark/Light Toggle */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexShrink: 0 }}>
-            {/* Quick Mobile Language Select */}
+          {/* Center: Brand Logo */}
+          <a 
+            href="#" 
+            onClick={(e) => { e.preventDefault(); onNavigate('home'); }} 
+            style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', textDecoration: 'none', justifySelf: 'center' }}
+            title="PublicSpark Home"
+          >
+            <img 
+              src="/logo.png" 
+              alt="PUBLIC SPARK" 
+              style={{ 
+                height: '26px', 
+                maxWidth: '82px',
+                width: 'auto', 
+                objectFit: 'contain',
+                mixBlendMode: theme === 'dark' ? 'normal' : 'multiply',
+                background: theme === 'dark' ? '#FFFFFF' : 'transparent',
+                padding: theme === 'dark' ? '2px 6px' : '0',
+                borderRadius: theme === 'dark' ? 'var(--radius-sm)' : '0'
+              }} 
+            />
+          </a>
+
+          {/* Right: Compact Language Pill & Search */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', justifySelf: 'end', flexShrink: 0 }}>
             <div className="mobile-lang-pill">
-              <Languages size={13} color="var(--accent-crimson)" style={{ flexShrink: 0 }} />
+              <Languages size={11} color="var(--accent-crimson)" style={{ flexShrink: 0 }} />
               <select 
                 value={currentLanguage} 
                 onChange={(e) => onLanguageChange(e.target.value)}
@@ -216,35 +217,13 @@ export default function Header({
               </select>
             </div>
 
-            {/* Quick Search */}
             <button 
               onClick={() => onOpenSearchDrawer ? onOpenSearchDrawer() : onNavigate('search')} 
               className="mobile-action-icon"
               title={t('search', currentLanguage)}
               aria-label="Search"
             >
-              <Search size={15} />
-            </button>
-
-            {/* Quick Saved Stories Drawer Trigger */}
-            <button 
-              onClick={() => onOpenSavedDrawer ? onOpenSavedDrawer() : onSelectCategory('bookmarks')} 
-              className="mobile-action-icon"
-              title={t('savedBookmarks', currentLanguage)}
-              aria-label="Open Saved Stories"
-              style={{ color: 'var(--accent-crimson)' }}
-            >
-              <Bookmark size={15} fill="var(--accent-crimson)" color="var(--accent-crimson)" />
-            </button>
-
-            {/* Dark / Light Toggle */}
-            <button 
-              onClick={onToggleTheme} 
-              className="mobile-action-icon"
-              title="Toggle Dark/Light Mode"
-              aria-label="Toggle Theme"
-            >
-              {theme === 'dark' ? <Sun size={15} color="var(--accent-crimson)" /> : <Moon size={15} />}
+              <Search size={14} />
             </button>
           </div>
         </div>
@@ -643,10 +622,10 @@ export default function Header({
 
           <button 
             onClick={() => onOpenSearchDrawer ? onOpenSearchDrawer() : onNavigate('search')} 
-            className="btn btn-outline" 
+            className="btn btn-outline hide-on-mobile" 
             style={{ padding: '0.35rem 0.75rem', fontSize: '0.825rem', flexShrink: 0 }}
           >
-            <Search size={14} /> <span className="hide-on-mobile">{t('search', currentLanguage)}</span>
+            <Search size={14} /> <span>{t('search', currentLanguage)}</span>
           </button>
         </div>
       </nav>
@@ -670,26 +649,52 @@ export default function Header({
                   <img src="/logo.png" alt="PublicSpark" style={{ height: '28px', width: 'auto' }} />
                   <span style={{ fontWeight: '900', fontSize: '1.1rem', fontFamily: 'var(--font-serif)', letterSpacing: '-0.01em' }}>PUBLIC SPARK</span>
                 </div>
-                <button 
-                  type="button"
-                  onClick={() => setIsMobileMenuOpen(false)} 
-                  style={{
-                    minWidth: '44px',
-                    minHeight: '44px',
-                    background: 'var(--bg-secondary)',
-                    border: '1px solid var(--border-medium)',
-                    borderRadius: 'var(--radius-sm)',
-                    color: 'var(--text-main)',
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0
-                  }}
-                  aria-label="Close menu"
-                >
-                  <X size={20} />
-                </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexShrink: 0 }}>
+                  <button
+                    type="button"
+                    onClick={onToggleTheme}
+                    style={{
+                      minWidth: '44px',
+                      minHeight: '44px',
+                      padding: '0 0.7rem',
+                      background: 'var(--bg-secondary)',
+                      border: '1px solid var(--border-medium)',
+                      borderRadius: 'var(--radius-sm)',
+                      color: 'var(--text-main)',
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.35rem',
+                      fontSize: '0.78rem',
+                      fontWeight: '700'
+                    }}
+                    aria-label="Toggle Theme"
+                    title="Toggle Dark/Light Mode"
+                  >
+                    {theme === 'dark' ? <Sun size={16} color="var(--accent-crimson)" /> : <Moon size={16} />}
+                    <span>{theme === 'dark' ? t('lightMode', currentLanguage) : t('darkMode', currentLanguage)}</span>
+                  </button>
+                  <button 
+                    type="button"
+                    onClick={() => setIsMobileMenuOpen(false)} 
+                    style={{
+                      minWidth: '44px',
+                      minHeight: '44px',
+                      background: 'var(--bg-secondary)',
+                      border: '1px solid var(--border-medium)',
+                      borderRadius: 'var(--radius-sm)',
+                      color: 'var(--text-main)',
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0
+                    }}
+                    aria-label="Close menu"
+                  >
+                    <X size={20} />
+                  </button>
+                </div>
               </div>
 
               {/* Staff Access & Workspaces */}
