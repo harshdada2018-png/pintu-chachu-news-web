@@ -30,7 +30,7 @@ server/.env
 *.pem
 *.key
 
-# Temporary scratch scripts and audio dumps
+# Temporary scratch scripts, runtime data, backups, and security reports
 scratch/
-server/data/uploads/
+server/data/
 security-reports/

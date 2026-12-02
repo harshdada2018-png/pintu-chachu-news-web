@@ -1,18 +1,18 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { 
-  Sun, Moon, Search, UserCheck, Flame, Newspaper, 
+import {
+  Sun, Moon, Search, UserCheck, Flame, Newspaper,
   ShieldCheck, PenTool, CheckCircle, Settings, Languages, Bookmark, Menu, X, Play, Pause, Calendar, ChevronRight, Lock, LogOut
 } from 'lucide-react';
 import { DEFAULT_NEWSROOM_CATEGORIES } from '../../services/taxonomyService';
 import { SUPPORTED_LANGUAGES } from '../../services/translationService';
 import { t, translateCategoryName } from '../../services/uiTranslations';
 
-export default function Header({ 
-  currentRole, 
-  onRoleChange, 
-  theme, 
-  onToggleTheme, 
-  activeCategory, 
+export default function Header({
+  currentRole,
+  onRoleChange,
+  theme,
+  onToggleTheme,
+  activeCategory,
   onSelectCategory,
   activeView,
   onNavigate,
@@ -39,8 +39,8 @@ export default function Header({
   const populatedCategories = useMemo(() => {
     const rawCategories = categories && categories.length > 0 ? categories : DEFAULT_NEWSROOM_CATEGORIES;
     return rawCategories.filter(cat => {
-      return (articles || []).some(art => 
-        art.status === 'published' && 
+      return (articles || []).some(art =>
+        art.status === 'published' &&
         (art.category_slug === cat.slug || art.category?.toLowerCase() === cat.name?.toLowerCase())
       );
     });
@@ -171,25 +171,25 @@ export default function Header({
           </div>
 
           {/* Center: Brand Logo */}
-          <a 
-            href="#" 
-            onClick={(e) => { e.preventDefault(); onNavigate('home'); }} 
+          <a
+            href="#"
+            onClick={(e) => { e.preventDefault(); onNavigate('home'); }}
             style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', textDecoration: 'none', justifySelf: 'center' }}
             title="PublicSpark Home"
           >
-            <img 
-              src="/logo.png" 
-              alt="PUBLIC SPARK" 
-              style={{ 
-                height: '26px', 
-                maxWidth: '82px',
-                width: 'auto', 
+            <img
+              src="/logo.png"
+              alt="PUBLIC SPARK"
+              style={{
+                height: '35px',
+                maxWidth: '150px',
+                width: 'auto',
                 objectFit: 'contain',
                 mixBlendMode: theme === 'dark' ? 'normal' : 'multiply',
                 background: theme === 'dark' ? '#FFFFFF' : 'transparent',
                 padding: theme === 'dark' ? '2px 6px' : '0',
                 borderRadius: theme === 'dark' ? 'var(--radius-sm)' : '0'
-              }} 
+              }}
             />
           </a>
 
@@ -197,8 +197,8 @@ export default function Header({
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', justifySelf: 'end', flexShrink: 0 }}>
             <div className="mobile-lang-pill">
               <Languages size={11} color="var(--accent-crimson)" style={{ flexShrink: 0 }} />
-              <select 
-                value={currentLanguage} 
+              <select
+                value={currentLanguage}
                 onChange={(e) => onLanguageChange(e.target.value)}
                 className="mobile-lang-select"
                 aria-label="Select Language"
@@ -217,8 +217,8 @@ export default function Header({
               </select>
             </div>
 
-            <button 
-              onClick={() => onOpenSearchDrawer ? onOpenSearchDrawer() : onNavigate('search')} 
+            <button
+              onClick={() => onOpenSearchDrawer ? onOpenSearchDrawer() : onNavigate('search')}
               className="mobile-action-icon"
               title={t('search', currentLanguage)}
               aria-label="Search"
@@ -243,31 +243,31 @@ export default function Header({
 
           {/* Right Side Corner Controls: Language Selector, Staff Newsroom Portal & Theme Switcher */}
           <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-            
+
             {/* Multi-Language Selector Section (Clean Editorial Dropdown) */}
-            <div style={{ 
-              display: 'flex', 
-              alignItems: 'center', 
-              gap: '0.35rem', 
-              background: 'var(--bg-surface)', 
-              color: 'var(--text-main)', 
-              padding: '0.25rem 0.55rem', 
-              borderRadius: 'var(--radius-sm)', 
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.35rem',
+              background: 'var(--bg-surface)',
+              color: 'var(--text-main)',
+              padding: '0.25rem 0.55rem',
+              borderRadius: 'var(--radius-sm)',
               fontSize: '0.75rem',
               border: '1px solid var(--border-medium)',
               fontWeight: '600'
             }}>
               <Languages size={13} color="var(--text-subtle)" />
-              <select 
+              <select
                 id="lang-select"
-                value={currentLanguage} 
+                value={currentLanguage}
                 onChange={(e) => onLanguageChange(e.target.value)}
                 disabled={isTranslating}
-                style={{ 
-                  background: 'transparent', 
-                  border: 'none', 
-                  fontWeight: '700', 
-                  color: 'var(--text-main)', 
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  fontWeight: '700',
+                  color: 'var(--text-main)',
                   cursor: 'pointer',
                   outline: 'none',
                   fontSize: '0.75rem'
@@ -361,9 +361,9 @@ export default function Header({
             )}
 
             {/* Theme Toggle */}
-            <button 
-              onClick={onToggleTheme} 
-              className="btn btn-outline" 
+            <button
+              onClick={onToggleTheme}
+              className="btn btn-outline"
               style={{ padding: '0.25rem 0.5rem', fontSize: '0.75rem', minHeight: '32px', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
               title="Toggle Dark/Light Mode"
             >
@@ -547,14 +547,14 @@ export default function Header({
           <div className={`ticker-content ${isFading ? 'fade-out' : ''}`} />
         )}
         <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center' }}>
-          <button 
+          <button
             onClick={() => setIsTickerPlaying(!isTickerPlaying)}
             style={{ background: 'rgba(255,255,255,0.2)', color: 'white', minHeight: '28px', minWidth: '28px', padding: '0.2rem 0.45rem', borderRadius: '4px', fontSize: '0.75rem', border: 'none', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
             title={isTickerPlaying ? 'Pause Ticker' : 'Play Ticker'}
           >
             {isTickerPlaying ? <Pause size={12} /> : <Play size={12} />}
           </button>
-          <button 
+          <button
             onClick={handleNextTicker}
             style={{ background: 'rgba(255,255,255,0.2)', color: 'white', minHeight: '28px', padding: '0.2rem 0.6rem', borderRadius: '4px', fontSize: '0.75rem', fontWeight: '700', cursor: 'pointer', border: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.25rem' }}
           >
@@ -569,7 +569,7 @@ export default function Header({
         <div className="container" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', overflow: 'hidden', flex: 1 }}>
             {/* Dedicated Bookmark Button */}
-            <button 
+            <button
               onClick={() => {
                 if (onOpenSavedDrawer) {
                   onOpenSavedDrawer();
@@ -600,16 +600,16 @@ export default function Header({
             <div style={{ width: '1px', height: '22px', backgroundColor: 'var(--border-medium)', opacity: 0.6, flexShrink: 0 }} />
 
             <div className="category-list" style={{ flex: 1 }}>
-              <a 
-                href="#" 
+              <a
+                href="#"
                 onClick={(e) => { e.preventDefault(); onSelectCategory('all'); onNavigate('home'); }}
                 className={`category-link ${activeCategory === 'all' ? 'active' : ''}`}
               >
                 {t('topStories', currentLanguage)}
               </a>
               {populatedCategories.map((cat) => (
-                <a 
-                  key={cat.id} 
+                <a
+                  key={cat.id}
                   href="#"
                   onClick={(e) => { e.preventDefault(); onSelectCategory(cat.slug); onNavigate('home'); }}
                   className={`category-link ${activeCategory === cat.slug ? 'active' : ''}`}
@@ -620,9 +620,9 @@ export default function Header({
             </div>
           </div>
 
-          <button 
-            onClick={() => onOpenSearchDrawer ? onOpenSearchDrawer() : onNavigate('search')} 
-            className="btn btn-outline hide-on-mobile" 
+          <button
+            onClick={() => onOpenSearchDrawer ? onOpenSearchDrawer() : onNavigate('search')}
+            className="btn btn-outline hide-on-mobile"
             style={{ padding: '0.35rem 0.75rem', fontSize: '0.825rem', flexShrink: 0 }}
           >
             <Search size={14} /> <span>{t('search', currentLanguage)}</span>
@@ -632,14 +632,14 @@ export default function Header({
 
       {/* Full-Screen Left-Aligned Categories & Navigation Drawer */}
       {isMobileMenuOpen && (
-        <div 
+        <div
           className="mobile-drawer-overlay"
           role="dialog"
           aria-modal="true"
           aria-label="All Categories Navigation"
           onClick={() => setIsMobileMenuOpen(false)}
         >
-          <div 
+          <div
             className="mobile-drawer-sheet"
             onClick={(e) => e.stopPropagation()}
           >
@@ -674,9 +674,9 @@ export default function Header({
                     {theme === 'dark' ? <Sun size={16} color="var(--accent-crimson)" /> : <Moon size={16} />}
                     <span>{theme === 'dark' ? t('lightMode', currentLanguage) : t('darkMode', currentLanguage)}</span>
                   </button>
-                  <button 
+                  <button
                     type="button"
-                    onClick={() => setIsMobileMenuOpen(false)} 
+                    onClick={() => setIsMobileMenuOpen(false)}
                     style={{
                       minWidth: '44px',
                       minHeight: '44px',

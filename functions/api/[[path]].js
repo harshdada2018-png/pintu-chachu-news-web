@@ -11,6 +11,14 @@ import {
   generateTotpUri,
   generateQrSvg
 } from '../../server/services/totpService.js';
+import {
+  PRIMARY_ADMIN_EMAILS,
+  canManageStaffTarget,
+  checkReporterArticleOwnership,
+  revokeTokenSignature,
+  isTokenSignatureRevoked,
+  checkEdgeRateLimit
+} from './securityGuards.js';
 
 const TRUSTED_ORIGIN_REGEX = /^https:\/\/([a-z0-9-]+\.)?pintu-chachu-news-web\.pages\.dev$/i;
 const LOCAL_ORIGINS = new Set(['http://localhost:5174', 'http://127.0.0.1:5174']);
@@ -323,8 +331,7 @@ async function getAuthSession(request, env) {
   if (!session) return null;
   const sig = token.split('.')[1] || '';
   if (sig && env.DB) {
-    const revoked = await getKv(env.DB, 'revoked_tokens', []);
-    if (Array.isArray(revoked) && revoked.some(r => r.sig === sig && r.exp > Date.now())) {
+    if (await isTokenSignatureRevoked(env.DB, sig)) {
       return null;
     }
   }
@@ -919,7 +926,11 @@ export async function onRequest(context) {
       const body = await request.json();
       const nowIso = new Date().toISOString();
       const id = String(body.id || `art-${Date.now()}`);
-      const existingArt = await db.prepare('SELECT title, summary, content, slug, createdAt FROM articles WHERE id = ?').bind(id).first().catch(() => null);
+      const existingArt = await db.prepare('SELECT title, summary, content, slug, createdAt, authorEmail, status, data_json FROM articles WHERE id = ?').bind(id).first().catch(() => null);
+      const ownership = checkReporterArticleOwnership(session, existingArt);
+      if (!ownership.allowed) {
+        return jsonResponse({ success: false, error: ownership.error }, ownership.status || 403);
+      }
       const slug = existingArt?.slug || String(body.slug || '').trim() || generateSafeArticleSlug(body.title, id);
       const status = session.role === 'reporter' ? 'draft' : (body.status || 'published');
       const article = {
@@ -1099,8 +1110,17 @@ export async function onRequest(context) {
       return jsonResponse({ success: true, poll: body });
     }
 
-    // 8. Translation Endpoints (D1 Cached + Gemini + Google GTX Fallback)
+    // 8. Translation Endpoints (D1 Cached + Gemini + Google GTX Fallback + Per-IP Rate Limit)
     if (request.method === 'POST' && path === '/api/translate/batch') {
+      const clientIp = (request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For') || 'unknown').split(',')[0].trim();
+      const rl = await checkEdgeRateLimit(db, `translate:${clientIp}`, 40, 60000);
+      if (!rl.allowed) {
+        return jsonResponse(
+          { success: false, error: 'Too many translation requests. Please slow down.' },
+          429,
+          { 'Retry-After': String(rl.retryAfterSec) }
+        );
+      }
       const { items = [], targetLang = 'hi', source_lang = 'hi' } = await request.json();
       const target = normalizeLang(targetLang);
       const src = normalizeLang(source_lang);
@@ -1150,7 +1170,19 @@ export async function onRequest(context) {
     }
 
     if (request.method === 'POST' && path === '/api/translate') {
+      const clientIp = (request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For') || 'unknown').split(',')[0].trim();
+      const rl = await checkEdgeRateLimit(db, `translate:${clientIp}`, 40, 60000);
+      if (!rl.allowed) {
+        return jsonResponse(
+          { success: false, error: 'Too many translation requests. Please slow down.' },
+          429,
+          { 'Retry-After': String(rl.retryAfterSec) }
+        );
+      }
       const body = await request.json();
+      if (String(body.text || body.body || '').length > 15000) {
+        return jsonResponse({ success: false, error: 'Translation payload exceeds 15,000 character limit.' }, 400);
+      }
       const articleId = body.article_id || body.articleId;
       const target = normalizeLang(body.lang || body.targetLang || 'hi');
       const src = normalizeLang(body.source_lang || 'hi');
@@ -1504,11 +1536,7 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
       const token = auth.replace(/^Bearer\s+/i, '').trim();
       const sig = token.split('.')[1] || '';
       if (sig) {
-        const revoked = await getKv(db, 'revoked_tokens', []);
-        const now = Date.now();
-        const active = (Array.isArray(revoked) ? revoked : []).filter(r => r.exp > now && r.sig !== sig);
-        active.unshift({ sig, exp: now + 4 * 60 * 60 * 1000 });
-        await setKv(db, 'revoked_tokens', active.slice(0, 100));
+        await revokeTokenSignature(db, sig, Date.now() + 4 * 60 * 60 * 1000);
       }
       return jsonResponse({ success: true });
     }
@@ -1688,19 +1716,6 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
         }));
       return jsonResponse({ success: true, staff: sanitized });
     }
-
-    const PRIMARY_ADMIN_EMAILS = new Set(['admin@publicspark.in', 'publicspark.in@gmail.com']);
-    const canManageStaffTarget = (actorSession, target) => {
-      if (!actorSession || !target) return false;
-      if (target.role === 'developer') return false;
-      if (actorSession.role === 'developer') return true;
-      if (actorSession.role !== 'admin') return false;
-      const targetIsPrimary = PRIMARY_ADMIN_EMAILS.has(String(target.email || '').toLowerCase());
-      const actorIsPrimary = PRIMARY_ADMIN_EMAILS.has(String(actorSession.email || '').toLowerCase());
-      if (targetIsPrimary) return false;
-      if (target.role === 'admin' && !actorIsPrimary) return false;
-      return true;
-    };
 
     if (request.method === 'POST' && path === '/api/staff/update-email') {
       const session = await getAuthSession(request, env);

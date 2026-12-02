@@ -8,6 +8,7 @@
     "server": "node server/server.js",
     "build": "vite build",
     "lint": "oxlint",
+    "test": "node --test tests/*.test.js",
     "preview": "vite preview",
     "reset-2fa": "node server/cli/admin-2fa-reset.js",
     "restore-backup": "node server/cli/restore-backup.js",
