@@ -100,6 +100,19 @@ export default function App() {
   const [theme, setTheme] = useState('light');
   const [isLoading, setIsLoading] = useState(false);
   const [articlesResolved, setArticlesResolved] = useState(false);
+  const [showTopSkeleton, setShowTopSkeleton] = useState(false);
+
+  // Anti-flicker 150ms delay before showing Top Stories skeleton
+  useEffect(() => {
+    if (articlesResolved) {
+      setShowTopSkeleton(false);
+      return;
+    }
+    const timer = setTimeout(() => {
+      setShowTopSkeleton(true);
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [articlesResolved]);
 
   // Failsafe Watchdog: Ensure loading screen NEVER stays for more than 1.5 seconds
   useEffect(() => {
@@ -1401,7 +1414,7 @@ export default function App() {
                 {heroArticle ? (
                   <div className="news-grid-lead">
                     {/* Main Hero Column */}
-                    <div className="story-card-hero" onClick={() => handleSelectArticle(heroArticle)} style={{ cursor: 'pointer' }}>
+                    <div className="story-card-hero ps-card-reveal" style={{ '--stagger-index': 0, cursor: 'pointer' }} onClick={() => handleSelectArticle(heroArticle)}>
                       <div className="img-container">
                         {heroArticle.featured_image ? (
                           <img src={heroArticle.featured_image} alt={heroArticle.title} onError={(e) => { e.currentTarget.style.display = 'none'; }} />
@@ -1498,8 +1511,8 @@ export default function App() {
                     {/* Secondary Column */}
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
                       {secondaryArticles.length > 0 ? (
-                        secondaryArticles.map((art) => (
-                          <div key={art.id} className="story-card-secondary" onClick={() => handleSelectArticle(art)} style={{ cursor: 'pointer' }}>
+                        secondaryArticles.map((art, secIdx) => (
+                          <div key={art.id} className="story-card-secondary ps-card-reveal" onClick={() => handleSelectArticle(art)} style={{ '--stagger-index': secIdx + 1, cursor: 'pointer' }}>
                             <div className="secondary-card-img-wrap">
                               <div className="img-container">
                                 {art.featured_image ? (
@@ -1739,30 +1752,34 @@ export default function App() {
                     </div>
                   </div>
                 ) : (!articlesResolved || activeCategory === 'all') ? (
-                  <div className="news-grid-lead" aria-busy="true" aria-label="Loading newsroom stories">
-                    <div className="story-card-hero" style={{ cursor: 'default' }}>
-                      <div className="ps-skeleton-block" style={{ width: '100%', height: 'clamp(200px, 34vw, 340px)', borderRadius: 'var(--radius-md)' }} />
-                      <div className="ps-skeleton-block" style={{ width: '90px', height: '18px', marginTop: '0.5rem' }} />
-                      <div className="ps-skeleton-block" style={{ width: '92%', height: '26px' }} />
-                      <div className="ps-skeleton-block" style={{ width: '68%', height: '26px' }} />
-                      <div className="ps-skeleton-block" style={{ width: '48%', height: '14px', marginTop: '0.25rem' }} />
-                    </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-                      {[0, 1, 2].map((sk) => (
-                        <div key={sk} className="story-card-secondary" style={{ cursor: 'default' }}>
-                          <div className="secondary-card-img-wrap">
-                            <div className="ps-skeleton-block" style={{ width: '100%', height: '100%', borderRadius: '8px' }} />
+                  showTopSkeleton ? (
+                    <div className="news-grid-lead" aria-busy="true" aria-label="Loading newsroom stories">
+                      <div className="story-card-hero" style={{ cursor: 'default' }}>
+                        <div className="ps-skeleton-block" style={{ width: '100%', height: 'clamp(200px, 34vw, 340px)', borderRadius: 'var(--radius-md)' }} />
+                        <div className="ps-skeleton-block" style={{ width: '90px', height: '18px', marginTop: '0.5rem' }} />
+                        <div className="ps-skeleton-block" style={{ width: '92%', height: '26px' }} />
+                        <div className="ps-skeleton-block" style={{ width: '68%', height: '26px' }} />
+                        <div className="ps-skeleton-block" style={{ width: '48%', height: '14px', marginTop: '0.25rem' }} />
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+                        {[0, 1, 2].map((sk) => (
+                          <div key={sk} className="story-card-secondary" style={{ cursor: 'default' }}>
+                            <div className="secondary-card-img-wrap">
+                              <div className="ps-skeleton-block" style={{ width: '100%', height: '100%', borderRadius: '8px' }} />
+                            </div>
+                            <div className="secondary-card-content" style={{ gap: '0.45rem' }}>
+                              <div className="ps-skeleton-block" style={{ width: '70px', height: '14px' }} />
+                              <div className="ps-skeleton-block" style={{ width: '95%', height: '18px' }} />
+                              <div className="ps-skeleton-block" style={{ width: '75%', height: '18px' }} />
+                              <div className="ps-skeleton-block" style={{ width: '45%', height: '12px' }} />
+                            </div>
                           </div>
-                          <div className="secondary-card-content" style={{ gap: '0.45rem' }}>
-                            <div className="ps-skeleton-block" style={{ width: '70px', height: '14px' }} />
-                            <div className="ps-skeleton-block" style={{ width: '95%', height: '18px' }} />
-                            <div className="ps-skeleton-block" style={{ width: '75%', height: '18px' }} />
-                            <div className="ps-skeleton-block" style={{ width: '45%', height: '12px' }} />
-                          </div>
-                        </div>
-                      ))}
+                        ))}
+                      </div>
                     </div>
-                  </div>
+                  ) : (
+                    <div className="news-grid-lead" style={{ minHeight: '420px' }} aria-hidden="true" />
+                  )
                 ) : (
                   <div style={{ margin: '1rem 0' }}>
                     {/* Fallback Live Stream Grid for empty sub-category */}

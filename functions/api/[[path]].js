@@ -864,14 +864,18 @@ export async function onRequest(context) {
     if (request.method === 'GET' && path === '/api/articles') {
       const lang = url.searchParams.get('lang');
       const scope = url.searchParams.get('scope');
+      const categoryParam = (url.searchParams.get('category') || '').trim().toLowerCase();
+      const limitParam = parseInt(url.searchParams.get('limit') || '0', 10);
       const session = await getAuthSession(request, env);
       const isStaff = session && ['reporter', 'editor', 'admin', 'developer'].includes(session.role);
 
-      const { results } = await db.prepare('SELECT data_json FROM articles ORDER BY createdAt DESC').all();
-      let articles = (results || []).map(r => JSON.parse(r.data_json));
+      const [articlesRes, aggStats, likesStats] = await Promise.all([
+        db.prepare('SELECT data_json FROM articles ORDER BY createdAt DESC').all(),
+        getKv(db, 'analytics_agg_v1', null),
+        getKv(db, 'analytics_likes_v1', null)
+      ]);
+      let articles = (articlesRes?.results || []).map(r => JSON.parse(r.data_json));
 
-      const aggStats = await getKv(db, 'analytics_agg_v1', null);
-      const likesStats = await getKv(db, 'analytics_likes_v1', null);
       if (aggStats?.articles || likesStats) {
         articles = articles.map(a => {
           const idKey = String(a.id);
@@ -894,6 +898,18 @@ export async function onRequest(context) {
           }
           return false;
         });
+      }
+
+      if (categoryParam && categoryParam !== 'all') {
+        articles = articles.filter(a => {
+          const artSlug = String(a.category_slug || '').trim().toLowerCase();
+          const artCat = String(a.category || '').trim().toLowerCase();
+          return artSlug === categoryParam || artCat === categoryParam;
+        });
+      }
+
+      if (limitParam > 0 && Number.isFinite(limitParam)) {
+        articles = articles.slice(0, limitParam);
       }
 
       if (lang) {
