@@ -1,21 +1,22 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import Header from './components/common/Header';
 import LoadingSplash from './components/common/LoadingSplash';
 import ToastNotice from './components/common/ToastNotice';
 import ArticleLink from './components/common/ArticleLink';
-import ArticleReader from './components/public/ArticleReader';
-import ReporterWorkspace from './components/reporter/ReporterWorkspace';
-import EditorWorkspace from './components/editor/EditorWorkspace';
-import AdminWorkspace from './components/admin/AdminWorkspace';
-import SearchPage from './components/public/SearchPage';
-import LegalModal from './components/common/LegalModal';
-import GrievanceModal from './components/public/GrievanceModal';
-import ConfidentialTipModal from './components/public/ConfidentialTipModal';
-import SavedStoriesDrawer from './components/public/SavedStoriesDrawer';
-import SearchDrawer from './components/public/SearchDrawer';
 import CategoryShelvesSection from './components/public/CategoryShelvesSection';
-import StaffLoginModal from './components/auth/StaffLoginModal';
 import PartnerUnit from './components/common/PartnerUnit';
+
+const ArticleReader = lazy(() => import('./components/public/ArticleReader'));
+const ReporterWorkspace = lazy(() => import('./components/reporter/ReporterWorkspace'));
+const EditorWorkspace = lazy(() => import('./components/editor/EditorWorkspace'));
+const AdminWorkspace = lazy(() => import('./components/admin/AdminWorkspace'));
+const SearchPage = lazy(() => import('./components/public/SearchPage'));
+const LegalModal = lazy(() => import('./components/common/LegalModal'));
+const GrievanceModal = lazy(() => import('./components/public/GrievanceModal'));
+const ConfidentialTipModal = lazy(() => import('./components/public/ConfidentialTipModal'));
+const SavedStoriesDrawer = lazy(() => import('./components/public/SavedStoriesDrawer'));
+const SearchDrawer = lazy(() => import('./components/public/SearchDrawer'));
+const StaffLoginModal = lazy(() => import('./components/auth/StaffLoginModal'));
 import { getSessionToken, getSessionRole, getSessionStaffName, getSessionStaffEmail, getAuthHeaders, clearStaffSession, initInactivityWatchdog } from './services/authClient';
 import { initCredentialCacheSanitizer } from './services/credentialCacheSanitizer';
 import { fetchAdSettings } from './services/monetizationService';
@@ -2002,6 +2003,7 @@ export default function App() {
           </div>
         )}
 
+        <Suspense fallback={<div className="container" style={{ padding: '2.5rem 1rem' }}><div className="ps-skeleton-block" style={{ width: '100%', height: '320px', borderRadius: 'var(--radius-md)' }} /></div>}>
         {/* ARTICLE DETAIL READER VIEW */}
         {activeView === 'article' && selectedArticle && (
           <ArticleReader 
@@ -2099,6 +2101,7 @@ export default function App() {
             onSelectArticle={handleSelectArticle}
           />
         )}
+        </Suspense>
       </main>
 
       {/* Toast Notice Notification suppressed per Boss preference */}
@@ -2532,67 +2535,81 @@ export default function App() {
         </div>
       )}
 
-      {/* Dedicated Saved Stories Reading Drawer (Task 28 Subtopic B) */}
-      <SavedStoriesDrawer
-        isOpen={isSavedDrawerOpen}
-        onClose={() => setIsSavedDrawerOpen(false)}
-        onSelectArticle={handleSelectArticle}
-        onViewAllBookmarks={() => {
-          setActiveCategory('bookmarks');
-          setActiveView('home');
-        }}
-        currentLanguage={currentLanguage}
-      />
+      <Suspense fallback={null}>
+        {/* Dedicated Saved Stories Reading Drawer (Task 28 Subtopic B) */}
+        {isSavedDrawerOpen && (
+          <SavedStoriesDrawer
+            isOpen={isSavedDrawerOpen}
+            onClose={() => setIsSavedDrawerOpen(false)}
+            onSelectArticle={handleSelectArticle}
+            onViewAllBookmarks={() => {
+              setActiveCategory('bookmarks');
+              setActiveView('home');
+            }}
+            currentLanguage={currentLanguage}
+          />
+        )}
 
-      {/* Left-Side Animated Search Drawer (Task 39 Subtopic A) */}
-      <SearchDrawer
-        isOpen={isSearchDrawerOpen}
-        onClose={() => setIsSearchDrawerOpen(false)}
-        articles={publishedArticles}
-        categories={categories}
-        currentLanguage={currentLanguage}
-        onSelectArticle={handleSelectArticle}
-        onSelectCategory={setActiveCategory}
-      />
+        {/* Left-Side Animated Search Drawer (Task 39 Subtopic A) */}
+        {isSearchDrawerOpen && (
+          <SearchDrawer
+            isOpen={isSearchDrawerOpen}
+            onClose={() => setIsSearchDrawerOpen(false)}
+            articles={publishedArticles}
+            categories={categories}
+            currentLanguage={currentLanguage}
+            onSelectArticle={handleSelectArticle}
+            onSelectCategory={setActiveCategory}
+          />
+        )}
 
-      {/* Mandatory 5 Legal Pages Modal for Google AdSense Compliance */}
-      <LegalModal 
-        isOpen={isLegalModalOpen} 
-        onClose={() => setIsLegalModalOpen(false)} 
-        initialTab={legalModalTab} 
-        currentLanguage={currentLanguage} 
-        onOpenGrievance={() => handleOpenGrievance(null)}
-      />
+        {/* Mandatory 5 Legal Pages Modal for Google AdSense Compliance */}
+        {isLegalModalOpen && (
+          <LegalModal 
+            isOpen={isLegalModalOpen} 
+            onClose={() => setIsLegalModalOpen(false)} 
+            initialTab={legalModalTab} 
+            currentLanguage={currentLanguage} 
+            onOpenGrievance={() => handleOpenGrievance(null)}
+          />
+        )}
 
-      {/* Newsroom Staff RBAC Modal (Task 17 Subtopic 17.2) */}
-      <StaffLoginModal
-        isOpen={isStaffLoginOpen}
-        onClose={() => {
-          setIsStaffLoginOpen(false);
-          if (window.location.pathname === '/login' || window.location.pathname === '/staff') {
-            window.history.replaceState({}, '', '/');
-            document.title = 'PUBLIC SPARK - Breaking News & Live Updates';
-          }
-        }}
-        onLoginSuccess={handleStaffLoginSuccess}
-      />
+        {/* Newsroom Staff RBAC Modal (Task 17 Subtopic 17.2) */}
+        {isStaffLoginOpen && (
+          <StaffLoginModal
+            isOpen={isStaffLoginOpen}
+            onClose={() => {
+              setIsStaffLoginOpen(false);
+              if (window.location.pathname === '/login' || window.location.pathname === '/staff') {
+                window.history.replaceState({}, '', '/');
+                document.title = 'PUBLIC SPARK - Breaking News & Live Updates';
+              }
+            }}
+            onLoginSuccess={handleStaffLoginSuccess}
+          />
+        )}
 
-      {/* Statutory Grievance Redressal Modal (IT Rules 2021 India - Task 29 Subtopic A) */}
-      <GrievanceModal
-        isOpen={isGrievanceModalOpen}
-        onClose={() => {
-          setIsGrievanceModalOpen(false);
-          setGrievanceArticle(null);
-        }}
-        initialArticle={grievanceArticle}
-        currentLanguage={currentLanguage}
-      />
+        {/* Statutory Grievance Redressal Modal (IT Rules 2021 India - Task 29 Subtopic A) */}
+        {isGrievanceModalOpen && (
+          <GrievanceModal
+            isOpen={isGrievanceModalOpen}
+            onClose={() => {
+              setIsGrievanceModalOpen(false);
+              setGrievanceArticle(null);
+            }}
+            initialArticle={grievanceArticle}
+            currentLanguage={currentLanguage}
+          />
+        )}
 
-      {/* Anonymous Whistleblower & Confidential News Tip Modal (Task 43 Subtopic B) */}
-      <ConfidentialTipModal
-        isOpen={isTipModalOpen}
-        onClose={() => setIsTipModalOpen(false)}
-      />
+        {/* Anonymous Whistleblower & Confidential News Tip Modal (Task 43 Subtopic B) */}
+        {isTipModalOpen && (
+          <ConfidentialTipModal
+            isOpen={isTipModalOpen}
+            onClose={() => setIsTipModalOpen(false)}
+          />
+        )}
+      </Suspense>
 
       {/* Mobile Sticky Anchor Ad Slot (Automatically active only on mobile when enabled) */}
       <PartnerUnit position="mobile_footer" category={activeCategory} />
