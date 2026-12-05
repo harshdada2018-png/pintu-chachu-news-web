@@ -1738,6 +1738,31 @@ export default function App() {
                       <PartnerUnit position="sidebar" category={activeCategory} />
                     </div>
                   </div>
+                ) : !articlesResolved ? (
+                  <div className="news-grid-lead" aria-busy="true" aria-label="Loading newsroom stories">
+                    <div className="story-card-hero" style={{ cursor: 'default' }}>
+                      <div className="ps-skeleton-block" style={{ width: '100%', height: 'clamp(200px, 34vw, 340px)', borderRadius: 'var(--radius-md)' }} />
+                      <div className="ps-skeleton-block" style={{ width: '90px', height: '18px', marginTop: '0.5rem' }} />
+                      <div className="ps-skeleton-block" style={{ width: '92%', height: '26px' }} />
+                      <div className="ps-skeleton-block" style={{ width: '68%', height: '26px' }} />
+                      <div className="ps-skeleton-block" style={{ width: '48%', height: '14px', marginTop: '0.25rem' }} />
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+                      {[0, 1, 2].map((sk) => (
+                        <div key={sk} className="story-card-secondary" style={{ cursor: 'default' }}>
+                          <div className="secondary-card-img-wrap">
+                            <div className="ps-skeleton-block" style={{ width: '100%', height: '100%', borderRadius: '8px' }} />
+                          </div>
+                          <div className="secondary-card-content" style={{ gap: '0.45rem' }}>
+                            <div className="ps-skeleton-block" style={{ width: '70px', height: '14px' }} />
+                            <div className="ps-skeleton-block" style={{ width: '95%', height: '18px' }} />
+                            <div className="ps-skeleton-block" style={{ width: '75%', height: '18px' }} />
+                            <div className="ps-skeleton-block" style={{ width: '45%', height: '12px' }} />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
                 ) : (
                   <div style={{ margin: '2rem 0' }}>
                     {/* Editorial Dispatch Card for Empty Section */}
@@ -1755,7 +1780,9 @@ export default function App() {
                         <Newspaper size={32} />
                       </div>
                       <h3 style={{ fontSize: '1.35rem', fontWeight: '900', color: 'var(--text-main)', marginBottom: '0.5rem', fontFamily: 'var(--font-serif)' }}>
-                        {translateCategoryName(categories?.find(c => c.slug === activeCategory)?.name || activeCategory, currentLanguage)}: {t('reportingInProgress', currentLanguage)}
+                        {activeCategory === 'all'
+                          ? t('reportingInProgress', currentLanguage)
+                          : `${translateCategoryName(categories?.find(c => c.slug === activeCategory)?.name || activeCategory, currentLanguage)}: ${t('reportingInProgress', currentLanguage)}`}
                       </h3>
                       <p style={{ fontSize: '0.925rem', color: 'var(--text-muted)', maxWidth: '480px', margin: '0 auto 1.5rem auto', lineHeight: '1.6' }}>
                         {t('reportingInProgressDesc', currentLanguage)}

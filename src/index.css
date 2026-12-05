@@ -5355,3 +5355,23 @@ ins.adsbygoogle[data-ad-status="unfilled"] {
     min-height: 32px;
   }
 }
+
+/* Newsroom Initial Loading Skeleton (Zero "all: Reporting in progress" Flash) */
+@keyframes ps-skeleton-shimmer {
+  0% { opacity: 0.55; }
+  50% { opacity: 0.9; }
+  100% { opacity: 0.55; }
+}
+
+.ps-skeleton-block {
+  background: var(--bg-secondary);
+  border-radius: var(--radius-sm);
+  animation: ps-skeleton-shimmer 1.35s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ps-skeleton-block {
+    animation: none;
+    opacity: 0.75;
+  }
+}

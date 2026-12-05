@@ -60,7 +60,7 @@ function publicCacheHeaders(request, maxAge = 120, sMaxAge = 300) {
   if (request.headers.get('Authorization')) {
     return { 'Cache-Control': 'private, no-store', 'Vary': 'Authorization' };
   }
-  return { 'Cache-Control': `public, max-age=${maxAge}, s-maxage=${sMaxAge}`, 'Vary': 'Authorization' };
+  return { 'Cache-Control': `public, max-age=${maxAge}, s-maxage=${sMaxAge}, stale-while-revalidate=300`, 'Vary': 'Authorization' };
 }
 
 function normalizeLang(lang) {
@@ -912,7 +912,7 @@ export async function onRequest(context) {
       }
 
       return jsonResponse(articles, 200, {
-        'Cache-Control': (isStaff || scope === 'all') ? 'private, no-store' : 'public, max-age=0, s-maxage=15, must-revalidate',
+        'Cache-Control': (isStaff || scope === 'all') ? 'private, no-store' : 'public, max-age=0, s-maxage=60, stale-while-revalidate=300',
         'Vary': 'Authorization'
       });
     }
