@@ -1738,7 +1738,7 @@ export default function App() {
                       <PartnerUnit position="sidebar" category={activeCategory} />
                     </div>
                   </div>
-                ) : !articlesResolved ? (
+                ) : (!articlesResolved || activeCategory === 'all') ? (
                   <div className="news-grid-lead" aria-busy="true" aria-label="Loading newsroom stories">
                     <div className="story-card-hero" style={{ cursor: 'default' }}>
                       <div className="ps-skeleton-block" style={{ width: '100%', height: 'clamp(200px, 34vw, 340px)', borderRadius: 'var(--radius-md)' }} />
@@ -1764,40 +1764,9 @@ export default function App() {
                     </div>
                   </div>
                 ) : (
-                  <div style={{ margin: '2rem 0' }}>
-                    {/* Editorial Dispatch Card for Empty Section */}
-                    <div style={{ 
-                      padding: '3rem 2rem', 
-                      textAlign: 'center', 
-                      background: 'var(--bg-surface)', 
-                      borderRadius: 'var(--radius-md)', 
-                      border: '1px solid var(--border-medium)', 
-                      boxShadow: 'var(--shadow-sm)',
-                      maxWidth: '680px',
-                      margin: '0 auto 3rem auto'
-                    }}>
-                      <div style={{ display: 'inline-flex', padding: '0.75rem', borderRadius: '50%', background: 'rgba(99, 102, 241, 0.08)', color: 'var(--accent-indigo)', marginBottom: '1rem' }}>
-                        <Newspaper size={32} />
-                      </div>
-                      <h3 style={{ fontSize: '1.35rem', fontWeight: '900', color: 'var(--text-main)', marginBottom: '0.5rem', fontFamily: 'var(--font-serif)' }}>
-                        {activeCategory === 'all'
-                          ? t('reportingInProgress', currentLanguage)
-                          : `${translateCategoryName(categories?.find(c => c.slug === activeCategory)?.name || activeCategory, currentLanguage)}: ${t('reportingInProgress', currentLanguage)}`}
-                      </h3>
-                      <p style={{ fontSize: '0.925rem', color: 'var(--text-muted)', maxWidth: '480px', margin: '0 auto 1.5rem auto', lineHeight: '1.6' }}>
-                        {t('reportingInProgressDesc', currentLanguage)}
-                      </p>
-                      <button 
-                        onClick={() => setActiveCategory('all')} 
-                        className="btn btn-primary"
-                        style={{ padding: '0.55rem 1.25rem', fontSize: '0.85rem', fontWeight: '700', borderRadius: '30px' }}
-                      >
-                        {t('topStories', currentLanguage)}
-                      </button>
-                    </div>
-
-                    {/* Fallback Live Stream Grid so page is NEVER empty */}
-                    <div style={{ borderTop: '2px solid var(--border-dark)', paddingTop: '2rem' }}>
+                  <div style={{ margin: '1rem 0' }}>
+                    {/* Fallback Live Stream Grid for empty sub-category */}
+                    <div style={{ borderTop: '2px solid var(--border-dark)', paddingTop: '1.5rem' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1.5rem', fontSize: '0.9rem', fontWeight: '900', color: 'var(--accent-crimson)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                         <Flame size={16} /> {t('topTrendingStories', currentLanguage)}
                       </div>
