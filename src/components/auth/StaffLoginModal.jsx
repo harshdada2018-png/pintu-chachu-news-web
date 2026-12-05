@@ -1091,12 +1091,6 @@ export default function StaffLoginModal({ isOpen, onClose, onLoginSuccess }) {
           </form>
         )}
       </div>
-
-      {/* Bottom Regulatory Disclaimer Bar */}
-      <div className="staff-portal-bottombar">
-        <span>Rule 18 IT Rules 2021 Compliant • Authorized Newsroom Access</span>
-        <span>Session automatically expires after 30 minutes of inactivity</span>
-      </div>
     </div>
   );
 }
