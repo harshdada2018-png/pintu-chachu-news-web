@@ -90,32 +90,10 @@ export function getSovereignDevConfig() {
   return { email, password, passwordHash, passwordSalt, name, role };
 }
 
-const DEFAULT_INITIAL_STAFF = [
-  {
-    id: 'staff_admin_01',
-    name: 'Chief Editor / Super Admin',
-    email: 'admin@publicspark.in',
-    role: 'admin',
-    initialPassword: 'Admin@2026',
-    status: 'active'
-  },
-  {
-    id: 'staff_rep_01',
-    name: 'Rajesh Kumar (Field Reporter)',
-    email: 'reporter@publicspark.in',
-    role: 'reporter',
-    initialPassword: 'Reporter@2026',
-    status: 'active'
-  },
-  {
-    id: 'staff_ed_01',
-    name: 'Amit Sharma (Senior Editor)',
-    email: 'editor@publicspark.in',
-    role: 'editor',
-    initialPassword: 'Editor@2026',
-    status: 'active'
-  }
-];
+// SEC-045: Zero hardcoded default passwords in source code (CWE-798 Fix)
+function generateSecureFallbackPassword() {
+  return `${crypto.randomBytes(12).toString('base64url')}!1A`;
+}
 
 /**
  * Hash a plain password using Node.js crypto.scryptSync with high-entropy salt
@@ -162,43 +140,39 @@ export function initStaffStore() {
   }
 
   let changed = false;
-  // SEC-045: Disable automatic hardcoded initial staff credential seeding in production (CWE-798 Fix)
-  const isProduction = process.env.NODE_ENV === 'production';
-  if (isProduction) {
-    if (staffList.length === 0) {
+  // SEC-045: Disable automatic hardcoded initial staff credential seeding (CWE-798 Fix)
+  if (staffList.length === 0) {
+    const initialAdminPw = (process.env.INITIAL_ADMIN_PASSWORD || '').trim();
+    if (initialAdminPw) {
+      const { hash, salt } = hashPassword(initialAdminPw);
+      staffList.push({
+        id: 'staff_admin_01',
+        name: 'Chief Editor / Super Admin',
+        email: 'admin@publicspark.in',
+        role: 'admin',
+        passwordHash: hash,
+        passwordSalt: salt,
+        status: 'active',
+        createdAt: new Date().toISOString()
+      });
+      changed = true;
+    } else if (process.env.NODE_ENV !== 'production') {
+      const oneTimePw = generateSecureFallbackPassword();
+      const { hash, salt } = hashPassword(oneTimePw);
+      staffList.push({
+        id: 'staff_admin_01',
+        name: 'Chief Editor / Super Admin',
+        email: 'admin@publicspark.in',
+        role: 'admin',
+        passwordHash: hash,
+        passwordSalt: salt,
+        status: 'active',
+        createdAt: new Date().toISOString()
+      });
+      changed = true;
+      console.warn(`[DEV BOOTSTRAP]: Seeded admin@publicspark.in with one-time password: ${oneTimePw}`);
+    } else {
       console.warn('[SECURITY WARNING]: newsroom_staff.json is empty in production. Hardcoded default passwords will NOT be seeded. Provision accounts via Sovereign Developer Console or INITIAL_ADMIN_PASSWORD.');
-      if (process.env.INITIAL_ADMIN_PASSWORD) {
-        const { hash, salt } = hashPassword(process.env.INITIAL_ADMIN_PASSWORD);
-        staffList.push({
-          id: 'staff_admin_01',
-          name: 'Chief Editor / Super Admin',
-          email: 'admin@publicspark.in',
-          role: 'admin',
-          passwordHash: hash,
-          passwordSalt: salt,
-          status: 'active',
-          createdAt: new Date().toISOString()
-        });
-        changed = true;
-      }
-    }
-  } else {
-    for (const def of DEFAULT_INITIAL_STAFF) {
-      const existing = staffList.find(s => s.email.toLowerCase() === def.email.toLowerCase());
-      if (!existing) {
-        const { hash, salt } = hashPassword(def.initialPassword);
-        staffList.push({
-          id: def.id,
-          name: def.name,
-          email: def.email.toLowerCase(),
-          role: def.role,
-          passwordHash: hash,
-          passwordSalt: salt,
-          status: def.status,
-          createdAt: new Date().toISOString()
-        });
-        changed = true;
-      }
     }
   }
 
@@ -1258,8 +1232,9 @@ export function resetStaff2fa(email = 'admin@publicspark.in') {
 /**
  * Execute complete emergency lockdown and recovery on local JSON database
  */
-export function executeEmergencyLockdown({ email = 'admin@publicspark.in', newPassword = 'Admin@2026', reset2fa = true } = {}) {
+export function executeEmergencyLockdown({ email = 'admin@publicspark.in', newPassword = '', reset2fa = true } = {}) {
   const cleanEmail = String(email || '').toLowerCase().trim();
+  const resolvedPassword = String(newPassword || '').trim() || generateSecureFallbackPassword();
 
   // 1. Invalidate all active sessions globally
   const sessionResult = invalidateAllStaffSessions('Emergency Master Passphrase Lockdown');
@@ -1272,7 +1247,7 @@ export function executeEmergencyLockdown({ email = 'admin@publicspark.in', newPa
     throw new Error(`Target staff account not found: ${cleanEmail}`);
   }
 
-  const { hash, salt } = hashPassword(newPassword);
+  const { hash, salt } = hashPassword(resolvedPassword);
   staff.passwordHash = hash;
   staff.passwordSalt = salt;
   staff.status = 'active';
@@ -1301,9 +1276,10 @@ export function executeEmergencyLockdown({ email = 'admin@publicspark.in', newPa
 /**
  * Generate production Cloudflare D1 / SQLite emergency SQL statements
  */
-export function generateCloudflareD1LockdownSql({ adminEmail = 'admin@publicspark.in', newPassword = 'Admin@2026' } = {}) {
+export function generateCloudflareD1LockdownSql({ adminEmail = 'admin@publicspark.in', newPassword = '' } = {}) {
   const cleanEmail = String(adminEmail || '').toLowerCase().trim();
-  const { hash, salt } = hashPassword(newPassword);
+  const resolvedPassword = String(newPassword || '').trim() || generateSecureFallbackPassword();
+  const { hash, salt } = hashPassword(resolvedPassword);
   const nowIso = new Date().toISOString();
 
   return [

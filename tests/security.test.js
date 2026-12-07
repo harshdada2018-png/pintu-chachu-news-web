@@ -5,7 +5,8 @@ import {
   checkReporterArticleOwnership,
   revokeTokenSignature,
   isTokenSignatureRevoked,
-  checkEdgeRateLimit
+  checkEdgeRateLimit,
+  evaluateOtpAttempt
 } from '../functions/api/securityGuards.js';
 import { formatPublishedTime } from '../src/utils/dateFormatter.js';
 import { t } from '../src/services/uiTranslations.js';
@@ -131,5 +132,28 @@ test('Localization: All 19 languages format dates safely and international UI fa
   }
   const zhUi = t('factChecked', 'zh-TW');
   assert.equal(/[\u0900-\u097F]/.test(zhUi), false);
+});
+
+test('OTP verification burns OTP and returns 429 on 5th failed attempt while allowing valid OTP', async () => {
+  const eq = (a, b) => String(a) === String(b);
+  const now = 1_700_000_000_000;
+  let rec = { otp: '654321', expiresAt: now + 300_000, attempts: 0 };
+
+  for (let i = 1; i <= 4; i++) {
+    const res = await evaluateOtpAttempt({ otpRecord: rec, submittedOtp: '000000', timingSafeEqualFn: eq, nowMs: now });
+    assert.equal(res.valid, false);
+    assert.equal(res.status, 400);
+    assert.equal(res.action, 'update');
+    rec = res.nextRecord;
+  }
+
+  const fifth = await evaluateOtpAttempt({ otpRecord: rec, submittedOtp: '000000', timingSafeEqualFn: eq, nowMs: now });
+  assert.equal(fifth.valid, false);
+  assert.equal(fifth.status, 429);
+  assert.equal(fifth.action, 'delete');
+
+  const ok = await evaluateOtpAttempt({ otpRecord: { otp: '654321', expiresAt: now + 300_000, attempts: 2 }, submittedOtp: '654321', timingSafeEqualFn: eq, nowMs: now });
+  assert.equal(ok.valid, true);
+  assert.equal(ok.status, 200);
 });
 

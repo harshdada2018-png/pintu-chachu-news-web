@@ -241,8 +241,8 @@ export default function StaffLoginModal({ isOpen, onClose, onLoginSuccess }) {
         return;
       }
     }
-    if (candidatePass.length < 6) {
-      setErrorMessage('Password must be at least 6 characters long.');
+    if (candidatePass.length < 8) {
+      setErrorMessage('Password must be at least 8 characters long.');
       return;
     }
 
@@ -428,8 +428,8 @@ export default function StaffLoginModal({ isOpen, onClose, onLoginSuccess }) {
       setErrorMessage('Please enter your new password.');
       return;
     }
-    if (candidateNewPass.length < 6) {
-      setErrorMessage('Password must be at least 6 characters long.');
+    if (candidateNewPass.length < 8) {
+      setErrorMessage('Password must be at least 8 characters long.');
       return;
     }
     if (candidateNewPass !== candidateConfirmPass) {
@@ -755,7 +755,6 @@ export default function StaffLoginModal({ isOpen, onClose, onLoginSuccess }) {
                   className="staff-portal-select"
                 >
                   <option value="reporter">Field Reporter</option>
-                  <option value="editor">Desk Editor</option>
                 </select>
               </div>
             </div>

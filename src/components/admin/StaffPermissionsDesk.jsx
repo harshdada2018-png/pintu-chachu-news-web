@@ -258,8 +258,8 @@ export default function StaffPermissionsDesk({ onShowToast }) {
   // Handler: Admin Reset Password
   const handleAdminResetPassword = async (e) => {
     e.preventDefault();
-    if (!newPassword || newPassword.length < 6) {
-      setResetErrorMsg('Password must be at least 6 characters long.');
+    if (!newPassword || newPassword.length < 8) {
+      setResetErrorMsg('Password must be at least 8 characters long.');
       return;
     }
     setResetErrorMsg('');
@@ -1439,7 +1439,7 @@ export default function StaffPermissionsDesk({ onShowToast }) {
                     autoCapitalize="none"
                     spellCheck={false}
                     data-credential="true"
-                    placeholder="Enter new password (e.g. Reporter@2026)"
+                    placeholder="Enter strong password (min 8 chars)"
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     style={{

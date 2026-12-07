@@ -9,11 +9,12 @@
  *   status           : View system account status & global session cutoff
  *   revoke-sessions  : Instantly invalidate all active staff tokens globally
  *   reset-2fa        : Wipe 2FA secret and recovery codes for Super Admin
- *   reset-password   : Restore Super Admin password (default: Admin@2026)
+ *   reset-password   : Restore Super Admin password (random or --password)
  *   emergency-all    : Full lockdown (Revoke sessions + Reset password + Wipe 2FA)
  *   sql-export       : Export Cloudflare D1 / SQLite emergency recovery SQL
  */
 
+import crypto from 'crypto';
 import readline from 'readline';
 import {
   verifyMasterPassphrase,
@@ -32,7 +33,7 @@ const args = process.argv.slice(2);
 let candidatePassphrase = '';
 let action = '';
 let targetEmail = 'admin@publicspark.in';
-let targetPassword = 'Admin@2026';
+let targetPassword = `${crypto.randomBytes(12).toString('base64url')}!1A`;
 
 for (const arg of args) {
   if (arg.startsWith('--passphrase=')) {
@@ -66,13 +67,13 @@ function printHelp() {
   console.log('  status           : Inspect active accounts & security state');
   console.log('  revoke-sessions  : Terminate all active staff login sessions globally');
   console.log('  reset-2fa        : Wipe Google Authenticator 2FA keys & codes');
-  console.log('  reset-password   : Restore Super Admin password (Admin@2026)');
+  console.log('  reset-password   : Restore Super Admin password (random or --password)');
   console.log('  emergency-all    : Complete lockdown (Revoke sessions + Password + 2FA)');
   console.log('  sql-export       : Print Cloudflare D1 / SQLite recovery queries');
   console.log('');
   console.log('Options:');
   console.log('  --email=<email>       : Target specific staff member (default: admin@publicspark.in)');
-  console.log('  --password=<password> : Set custom recovery password (default: Admin@2026)');
+  console.log('  --password=<password> : Set custom recovery password (auto-generates random if omitted)');
   console.log('=================================================================');
 }
 
@@ -184,7 +185,7 @@ async function runInteractiveMenu() {
   console.log('  1. Status            : Inspect active staff accounts & security state');
   console.log('  2. Invalidate Sessions: Terminate all active staff login sessions globally');
   console.log('  3. Reset 2FA         : Wipe Google Authenticator keys & recovery codes');
-  console.log('  4. Reset Password    : Emergency restore Super Admin password (Admin@2026)');
+  console.log('  4. Reset Password    : Emergency restore Super Admin password (random or --password)');
   console.log('  5. Emergency ALL     : Complete Lockdown (Sessions + Password + 2FA Wipe)');
   console.log('  6. Export D1 SQL     : Print Cloudflare D1 / SQLite emergency SQL commands');
   console.log('  7. Exit');

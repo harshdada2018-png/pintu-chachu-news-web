@@ -17,32 +17,39 @@ import {
   checkReporterArticleOwnership,
   revokeTokenSignature,
   isTokenSignatureRevoked,
-  checkEdgeRateLimit
+  checkEdgeRateLimit,
+  evaluateOtpAttempt
 } from './securityGuards.js';
 
-const TRUSTED_ORIGIN_REGEX = /^https:\/\/([a-z0-9-]+\.)?pintu-chachu-news-web\.pages\.dev$/i;
-const LOCAL_ORIGINS = new Set(['http://localhost:5174', 'http://127.0.0.1:5174']);
+const TRUSTED_ORIGIN_REGEX = /^https:\/\/(([a-z0-9-]+\.)?pintu-chachu-news-web\.pages\.dev|(www\.)?publicspark\.in)$/i;
+const LOCAL_ORIGINS = new Set([
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:5174',
+  'http://127.0.0.1:5174',
+  'http://localhost:8788',
+  'http://127.0.0.1:8788'
+]);
 
 function resolveAllowedOrigin(request) {
   const origin = request?.headers?.get?.('Origin') || '';
-  if (TRUSTED_ORIGIN_REGEX.test(origin) || LOCAL_ORIGINS.has(origin)) {
+  if (origin && (TRUSTED_ORIGIN_REGEX.test(origin) || LOCAL_ORIGINS.has(origin))) {
     return origin;
   }
-  return 'https://pintu-chachu-news-web.pages.dev';
+  return null;
 }
 
 const CORS_HEADERS = {
-  'Access-Control-Allow-Origin': 'https://pintu-chachu-news-web.pages.dev',
   'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, Authorization',
   'Vary': 'Origin'
 };
 
 function getCorsHeadersForRequest(request) {
-  return {
-    ...CORS_HEADERS,
-    'Access-Control-Allow-Origin': resolveAllowedOrigin(request)
-  };
+  const allowedOrigin = resolveAllowedOrigin(request);
+  return allowedOrigin
+    ? { ...CORS_HEADERS, 'Access-Control-Allow-Origin': allowedOrigin }
+    : { ...CORS_HEADERS };
 }
 
 function jsonResponse(data, status = 200, extraHeaders = {}) {
@@ -50,6 +57,9 @@ function jsonResponse(data, status = 200, extraHeaders = {}) {
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
+      'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
       ...CORS_HEADERS,
       ...extraHeaders
     }
@@ -848,6 +858,27 @@ export async function onRequest(context) {
     return new Response(null, { status: 204, headers: getCorsHeadersForRequest(request) });
   }
 
+  const response = await handleApiRequest(request, env);
+  const allowedOrigin = resolveAllowedOrigin(request);
+  const headers = new Headers(response.headers);
+  if (allowedOrigin) {
+    headers.set('Access-Control-Allow-Origin', allowedOrigin);
+  } else {
+    headers.delete('Access-Control-Allow-Origin');
+  }
+  const existingVary = headers.get('Vary') || '';
+  if (!existingVary.toLowerCase().includes('origin')) {
+    headers.set('Vary', existingVary ? `${existingVary}, Origin` : 'Origin');
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers
+  });
+}
+
+async function handleApiRequest(request, env) {
+
   const url = new URL(request.url);
   const path = url.pathname;
   const db = env.DB;
@@ -1107,12 +1138,23 @@ export async function onRequest(context) {
     }
 
     if (request.method === 'POST' && path === '/api/poll/vote') {
-      const { optionId } = await request.json();
-      const poll = await getKv(db, 'poll', { enabled: false, question: '', options: [] });
-      if (Array.isArray(poll.options)) {
-        poll.options = poll.options.map(o => String(o.id) === String(optionId) ? { ...o, votes: (o.votes || 0) + 1 } : o);
-        await setKv(db, 'poll', poll);
+      const clientIp = (request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For') || 'unknown').split(',')[0].trim();
+      const pollRl = await checkEdgeRateLimit(db, `poll_vote:${clientIp}`, 10, 60000);
+      if (!pollRl.allowed) {
+        return jsonResponse({ success: false, error: 'Too many poll requests. Please wait a minute.' }, 429, { 'Retry-After': String(pollRl.retryAfterSec) });
       }
+      const body = await request.json().catch(() => ({}));
+      const optionId = body?.optionId;
+      const poll = await getKv(db, 'poll', { enabled: false, question: '', options: [] });
+      if (!poll || !poll.enabled || !Array.isArray(poll.options) || poll.options.length === 0) {
+        return jsonResponse({ success: false, error: 'No active poll available.' }, 400);
+      }
+      const hasOption = optionId !== undefined && optionId !== null && poll.options.some(o => String(o.id) === String(optionId));
+      if (!hasOption) {
+        return jsonResponse({ success: false, error: 'Invalid poll option.' }, 400);
+      }
+      poll.options = poll.options.map(o => String(o.id) === String(optionId) ? { ...o, votes: (o.votes || 0) + 1 } : o);
+      await setKv(db, 'poll', poll);
       return jsonResponse({ success: true, poll });
     }
 
@@ -1312,6 +1354,11 @@ export async function onRequest(context) {
 
     // 10. Staff Login & Management
     if (request.method === 'POST' && path === '/api/auth/login') {
+      const clientIp = (request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For') || 'unknown').split(',')[0].trim();
+      const loginIpRl = await checkEdgeRateLimit(db, `login_ip:${clientIp}`, 15, 60000);
+      if (!loginIpRl.allowed) {
+        return jsonResponse({ success: false, error: 'Too many login attempts from this IP. Please wait a minute.' }, 429, { 'Retry-After': String(loginIpRl.retryAfterSec) });
+      }
       const { email, password } = await request.json();
       const cleanEmail = String(email || '').trim().toLowerCase();
       const failKey = cleanEmail ? `login_fail_${cleanEmail}` : '';
@@ -1407,8 +1454,8 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
       if (!name || String(name).trim().length < 2) {
         return jsonResponse({ success: false, error: 'Full name is required.' }, 400);
       }
-      if (!password || String(password).length < 6) {
-        return jsonResponse({ success: false, error: 'Password must be at least 6 characters.' }, 400);
+      if (!password || String(password).length < 8) {
+        return jsonResponse({ success: false, error: 'Password must be at least 8 characters.' }, 400);
       }
       const dobCheck = validateDobAndConsent({ dob, parentName, parentEmail, parentConsent });
       if (!dobCheck.valid) {
@@ -1435,22 +1482,35 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
     }
 
     if (request.method === 'POST' && path === '/api/auth/register/verify-and-submit') {
-      const { name, email, password, phone, role, dob, parentName, parentEmail, parentConsent, otpCode } = await request.json();
+      const clientIp = (request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For') || 'unknown').split(',')[0].trim();
+      const otpIpRl = await checkEdgeRateLimit(db, `otp_verify:${clientIp}`, 10, 60000);
+      if (!otpIpRl.allowed) {
+        return jsonResponse({ success: false, error: 'Too many OTP verification attempts. Please wait a minute.' }, 429, { 'Retry-After': String(otpIpRl.retryAfterSec) });
+      }
+      const { name, email, password, phone, dob, parentName, parentEmail, parentConsent, otpCode } = await request.json();
       const cleanEmail = String(email || '').trim().toLowerCase();
+      if (!password || String(password).length < 8) {
+        return jsonResponse({ success: false, error: 'Password must be at least 8 characters.' }, 400);
+      }
       const dobCheck = validateDobAndConsent({ dob, parentName, parentEmail, parentConsent });
       if (!dobCheck.valid) {
         return jsonResponse({ success: false, error: dobCheck.error }, 400);
       }
-      const otpRecord = await getKv(db, `otp_reg_${cleanEmail}`, null);
-      if (!otpRecord || Date.now() > otpRecord.expiresAt || !timingSafeEqualStr(otpRecord.otp, String(otpCode || '').trim())) {
-        return jsonResponse({ success: false, error: 'Invalid or expired OTP code.' }, 400);
+      const otpKey = `otp_reg_${cleanEmail}`;
+      const otpRecord = await getKv(db, otpKey, null);
+      const otpCheck = await evaluateOtpAttempt({ otpRecord, submittedOtp: otpCode, timingSafeEqualFn: timingSafeEqualStr });
+      if (!otpCheck.valid) {
+        if (otpCheck.action === 'delete') await deleteKv(db, otpKey);
+        if (otpCheck.action === 'update') await setKv(db, otpKey, otpCheck.nextRecord);
+        return jsonResponse({ success: false, error: otpCheck.error }, otpCheck.status);
       }
       const staffList = await getKv(db, 'staff', []);
       if (staffList.some(s => String(s.email || '').toLowerCase() === cleanEmail)) {
         return jsonResponse({ success: false, error: 'Account already exists.' }, 409);
       }
       const { hash, salt } = await hashPasswordEdge(password);
-      const allowedRole = ['reporter', 'editor'].includes(role) ? role : 'reporter';
+      // Self-registration always starts as reporter; Admin can promote to editor/admin after approval
+      const allowedRole = 'reporter';
       const newStaff = {
         id: `staff_${Date.now()}`,
         name: String(name || '').trim(),
@@ -1474,24 +1534,26 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
     }
 
     if (request.method === 'POST' && path === '/api/auth/forgot-password/send-otp') {
-      const { email } = await request.json();
+      const clientIp = (request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For') || 'unknown').split(',')[0].trim();
+      const forgotIpRl = await checkEdgeRateLimit(db, `forgot_ip:${clientIp}`, 10, 60000);
+      if (!forgotIpRl.allowed) {
+        return jsonResponse({ success: false, error: 'Too many requests. Please wait a minute.' }, 429, { 'Retry-After': String(forgotIpRl.retryAfterSec) });
+      }
+      const { email } = await request.json().catch(() => ({}));
       const cleanEmail = String(email || '').trim().toLowerCase();
+      const uniformMsg = 'If this email is registered, a 5-minute OTP has been sent.';
       const staffList = await getKv(db, 'staff', []);
       const staff = staffList.find(s => String(s.email || '').toLowerCase() === cleanEmail && !s.stealth);
       if (!staff) {
-        return jsonResponse({ success: true, message: 'If this email is registered, a 5-minute OTP has been sent.' });
+        return jsonResponse({ success: true, message: uniformMsg });
       }
       const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
       if (staff.lastPasswordResetAt && (Date.now() - new Date(staff.lastPasswordResetAt).getTime() < SIX_HOURS_MS)) {
-        return jsonResponse({
-          success: false,
-          error: 'You cannot reset your password right now. Please contact Admin or try again after some time.'
-        }, 429);
+        return jsonResponse({ success: true, message: uniformMsg });
       }
       const existingPwdOtp = await getKv(db, `otp_pwd_${cleanEmail}`, null);
       if (existingPwdOtp && existingPwdOtp.sentAt && Date.now() - existingPwdOtp.sentAt < 60 * 1000) {
-        const waitSec = Math.ceil((60 * 1000 - (Date.now() - existingPwdOtp.sentAt)) / 1000);
-        return jsonResponse({ success: false, error: `Please wait ${waitSec}s before requesting another OTP.` }, 429);
+        return jsonResponse({ success: true, message: uniformMsg });
       }
       const otp = generate6DigitOtp();
       await setKv(db, `otp_pwd_${cleanEmail}`, { otp, sentAt: Date.now(), expiresAt: Date.now() + 5 * 60 * 1000 });
@@ -1501,19 +1563,28 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
         'PublicSpark Newsroom - Password Reset OTP',
         `<div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:20px;border:1px solid #ddd;"><h2 style="color:#B81D13;margin-top:0;">Password Reset Request</h2><p>Your 5-minute OTP to reset your PublicSpark password is:</p><div style="font-size:28px;font-weight:bold;letter-spacing:6px;padding:14px;background:#f5f5f5;text-align:center;">${otp}</div><p style="color:#666;font-size:12px;">Valid for 5 minutes. Ignore if you did not request this.</p></div>`
       );
-      return jsonResponse({ success: true, message: 'If this email is registered, a 5-minute OTP has been sent.' });
+      return jsonResponse({ success: true, message: uniformMsg });
     }
 
     if (request.method === 'POST' && path === '/api/auth/forgot-password/verify-otp') {
+      const clientIp = (request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For') || 'unknown').split(',')[0].trim();
+      const otpIpRl = await checkEdgeRateLimit(db, `otp_verify:${clientIp}`, 10, 60000);
+      if (!otpIpRl.allowed) {
+        return jsonResponse({ success: false, error: 'Too many OTP verification attempts. Please wait a minute.' }, 429, { 'Retry-After': String(otpIpRl.retryAfterSec) });
+      }
       const { email, otp } = await request.json();
       const cleanEmail = String(email || '').trim().toLowerCase();
-      const record = await getKv(db, `otp_pwd_${cleanEmail}`, null);
-      if (!record || Date.now() > record.expiresAt || !timingSafeEqualStr(record.otp, String(otp || '').trim())) {
-        return jsonResponse({ success: false, error: 'Invalid or expired OTP.' }, 400);
+      const otpKey = `otp_pwd_${cleanEmail}`;
+      const record = await getKv(db, otpKey, null);
+      const otpCheck = await evaluateOtpAttempt({ otpRecord: record, submittedOtp: otp, timingSafeEqualFn: timingSafeEqualStr });
+      if (!otpCheck.valid) {
+        if (otpCheck.action === 'delete') await deleteKv(db, otpKey);
+        if (otpCheck.action === 'update') await setKv(db, otpKey, otpCheck.nextRecord);
+        return jsonResponse({ success: false, error: otpCheck.error }, otpCheck.status);
       }
       const resetToken = `rst_${generate6DigitOtp()}_${Date.now()}`;
       await setKv(db, `reset_tok_${cleanEmail}`, { resetToken, expiresAt: Date.now() + 10 * 60 * 1000 });
-      await deleteKv(db, `otp_pwd_${cleanEmail}`);
+      await deleteKv(db, otpKey);
       return jsonResponse({ success: true, resetToken });
     }
 
@@ -1524,8 +1595,8 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
       if (!tokRecord || Date.now() > tokRecord.expiresAt || !timingSafeEqualStr(tokRecord.resetToken, String(resetToken || ''))) {
         return jsonResponse({ success: false, error: 'Invalid or expired reset session.' }, 400);
       }
-      if (!newPassword || String(newPassword).length < 6) {
-        return jsonResponse({ success: false, error: 'Password must be at least 6 characters.' }, 400);
+      if (!newPassword || String(newPassword).length < 8) {
+        return jsonResponse({ success: false, error: 'Password must be at least 8 characters.' }, 400);
       }
       const staffList = await getKv(db, 'staff', []);
       const target = staffList.find(s => String(s.email || '').toLowerCase() === cleanEmail);
@@ -1758,6 +1829,9 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
         return jsonResponse({ success: false, error: 'Forbidden' }, session ? 403 : 401);
       }
       const { staffId, newPassword } = await request.json();
+      if (!newPassword || String(newPassword).length < 8) {
+        return jsonResponse({ success: false, error: 'Password must be at least 8 characters.' }, 400);
+      }
       const staffList = await getKv(db, 'staff', []);
       const target = staffList.find(s => s.id === staffId);
       if (!target) return jsonResponse({ success: false, error: 'Staff not found.' }, 404);
@@ -1906,21 +1980,41 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
 
     // 12. Grievances
     if (request.method === 'POST' && path === '/api/grievance/submit') {
-      const body = await request.json();
+      const clientIp = (request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For') || 'unknown').split(',')[0].trim();
+      const grvRl = await checkEdgeRateLimit(db, `grievance:${clientIp}`, 2, 3600000);
+      if (!grvRl.allowed) {
+        return jsonResponse({ success: false, error: 'Too many grievance submissions. Please try again later.' }, 429, { 'Retry-After': String(grvRl.retryAfterSec) });
+      }
+      const body = await request.json().catch(() => ({}));
+      const name = String(body.name || body.complainant_name || '').trim().slice(0, 150);
+      const email = String(body.email || body.complainant_email || '').trim().slice(0, 150);
+      const subject = String(body.subject || body.category || body.article_title || '').trim().slice(0, 250);
+      const details = String(body.details || body.description || '').trim().slice(0, 6000);
+      if (name.length < 2) {
+        return jsonResponse({ success: false, error: 'Valid complainant name is required.' }, 400);
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return jsonResponse({ success: false, error: 'Valid email address is required.' }, 400);
+      }
+      if (details.length < 10) {
+        return jsonResponse({ success: false, error: 'Grievance details (minimum 10 characters) are required.' }, 400);
+      }
       const list = await getKv(db, 'grievances', []);
+      const trackingId = `GRV-${Date.now().toString(36).toUpperCase()}`;
       const entry = {
         ...body,
-        name: String(body.name || '').trim().slice(0, 150),
-        email: String(body.email || '').trim().slice(0, 150),
-        subject: String(body.subject || '').trim().slice(0, 250),
-        details: String(body.details || body.description || '').trim().slice(0, 6000),
+        name,
+        email,
+        subject,
+        details,
         id: `grv_${Date.now()}`,
+        tracking_id: body.tracking_id || trackingId,
         status: 'pending',
         createdAt: new Date().toISOString()
       };
       list.unshift(entry);
       await setKv(db, 'grievances', capKvRecordList(list, { maxItems: 100, maxJsonBytes: 750000 }));
-      return jsonResponse({ success: true, grievance: entry }, 201);
+      return jsonResponse({ success: true, tracking_id: entry.tracking_id, grievance: entry }, 201);
     }
 
     if (request.method === 'GET' && path === '/api/grievances') {
@@ -1976,13 +2070,24 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
       if (request.method === 'POST' && path === '/api/views/end') {
         const body = await request.json().catch(() => ({}));
         const artId = String(body.articleId || '').trim();
+        if (!artId) {
+          return jsonResponse({ success: false, error: 'articleId is required' }, 400);
+        }
+        const clientIp = (request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For') || 'unknown').split(',')[0].trim();
+        const viewRl = await checkEdgeRateLimit(db, `views:${clientIp}`, 60, 60000);
+        if (!viewRl.allowed) {
+          return jsonResponse({ success: false, error: 'Too many view requests. Please slow down.' }, 429, { 'Retry-After': String(viewRl.retryAfterSec) });
+        }
+        const artExists = await db.prepare('SELECT id FROM articles WHERE id = ? OR slug = ?').bind(artId, artId).first().catch(() => null);
+        if (!artExists) {
+          return jsonResponse({ success: false, error: 'Article not found' }, 404);
+        }
         const secs = Math.max(1, Math.min(1800, Number(body.readDurationSeconds || 1)));
         if (artId) {
           const agg = await getKv(db, 'analytics_agg_v1', defaultAgg);
           const nowMs = Date.now();
-          const clientIp = (request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For') || '').split(',')[0].trim();
           let ipHash = '';
-          if (clientIp) {
+          if (clientIp && clientIp !== 'unknown') {
             const fullHash = await hmacHex('ps_view_dedup_v1', `${clientIp}:${artId}`);
             ipHash = fullHash.slice(0, 16);
           }
@@ -2124,10 +2229,19 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
       }
 
       if (request.method === 'POST' && path === '/api/likes/toggle') {
+        const clientIp = (request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For') || 'unknown').split(',')[0].trim();
+        const likeRl = await checkEdgeRateLimit(db, `likes:${clientIp}`, 30, 60000);
+        if (!likeRl.allowed) {
+          return jsonResponse({ success: false, error: 'Too many like requests. Please wait a minute.' }, 429, { 'Retry-After': String(likeRl.retryAfterSec) });
+        }
         const body = await request.json().catch(() => ({}));
         const artId = String(body.articleId || '').trim();
         const sessKey = String(body.sessionId || cfCountry || 'anon').slice(0, 80);
         if (!artId) return jsonResponse({ success: false, error: 'articleId is required' }, 400);
+        const artExists = await db.prepare('SELECT id FROM articles WHERE id = ? OR slug = ?').bind(artId, artId).first().catch(() => null);
+        if (!artExists) {
+          return jsonResponse({ success: false, error: 'Article not found' }, 404);
+        }
         const likesStore = await getKv(db, 'analytics_likes_v1', {});
         const entry = likesStore[artId] || { count: 0, sessions: [] };
         const already = Array.isArray(entry.sessions) && entry.sessions.includes(sessKey);

@@ -112,3 +112,38 @@ export async function checkEdgeRateLimit(db, bucketKey, maxRequests = 40, window
   return { allowed: true, remaining: Math.max(0, maxRequests - nextCount), retryAfterSec: 0 };
 }
 
+/**
+ * Verifies a 6-digit OTP record with a strict failed-attempt lockout (default 5 attempts).
+ * Burns the OTP record once maxAttempts is reached and returns 429.
+ */
+export async function evaluateOtpAttempt({
+  otpRecord,
+  submittedOtp,
+  timingSafeEqualFn,
+  maxAttempts = 5,
+  nowMs = Date.now()
+}) {
+  if (!otpRecord || !otpRecord.otp || nowMs > Number(otpRecord.expiresAt || 0)) {
+    return { valid: false, status: 400, error: 'Invalid or expired OTP code.', action: 'none' };
+  }
+  const currentAttempts = Number(otpRecord.attempts || 0);
+  if (currentAttempts >= maxAttempts) {
+    return { valid: false, status: 429, error: 'Too many failed OTP attempts. Please request a new OTP.', action: 'delete' };
+  }
+  const cleanSubmitted = String(submittedOtp || '').trim();
+  if (!timingSafeEqualFn(otpRecord.otp, cleanSubmitted)) {
+    const nextAttempts = currentAttempts + 1;
+    if (nextAttempts >= maxAttempts) {
+      return { valid: false, status: 429, error: 'Too many failed OTP attempts. Please request a new OTP.', action: 'delete' };
+    }
+    return {
+      valid: false,
+      status: 400,
+      error: 'Invalid or expired OTP code.',
+      action: 'update',
+      nextRecord: { ...otpRecord, attempts: nextAttempts }
+    };
+  }
+  return { valid: true, status: 200, action: 'delete' };
+}
+
