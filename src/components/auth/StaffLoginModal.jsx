@@ -523,7 +523,7 @@ export default function StaffLoginModal({ isOpen, onClose, onLoginSuccess }) {
         {authMode === 'login' && (
           <form onSubmit={handleLoginSubmit} autoComplete="off">
             <div className="staff-portal-form-group">
-              <label className="staff-portal-form-label">Editorial Email Address</label>
+              <label className="staff-portal-form-label">Email</label>
               <div className="staff-portal-input-wrap">
                 <span className="staff-portal-input-icon">
                   <Mail size={18} />
@@ -532,7 +532,7 @@ export default function StaffLoginModal({ isOpen, onClose, onLoginSuccess }) {
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="e.g. reporter@publicspark.in or your Gmail"
+                  placeholder="Email"
                   autoFocus
                   required
                   className="staff-portal-input"
@@ -542,7 +542,7 @@ export default function StaffLoginModal({ isOpen, onClose, onLoginSuccess }) {
 
             <div className="staff-portal-form-group">
               <div className="staff-portal-form-label-row">
-                <label className="staff-portal-form-label">Confidential Password</label>
+                <label className="staff-portal-form-label">Password</label>
                 <button
                   type="button"
                   onClick={() => handleSwitchMode('forgot_request')}
@@ -563,10 +563,9 @@ export default function StaffLoginModal({ isOpen, onClose, onLoginSuccess }) {
                   data-credential="true"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter your confidential password"
+                  placeholder="Password"
                   required
-                  className="staff-portal-input"
-                  style={{ paddingRight: '2.6rem' }}
+                  className="staff-portal-input with-toggle"
                 />
                 <button
                   type="button"
@@ -719,10 +718,9 @@ export default function StaffLoginModal({ isOpen, onClose, onLoginSuccess }) {
                   autoComplete="new-password"
                   value={regPassword}
                   onChange={(e) => setRegPassword(e.target.value)}
-                  placeholder="At least 6 characters"
+                  placeholder="At least 8 characters"
                   required
-                  className="staff-portal-input"
-                  style={{ paddingRight: '2.6rem' }}
+                  className="staff-portal-input with-toggle"
                 />
                 <button
                   type="button"
@@ -1037,8 +1035,7 @@ export default function StaffLoginModal({ isOpen, onClose, onLoginSuccess }) {
                   autoFocus
                   placeholder="Enter new password"
                   required
-                  className="staff-portal-input"
-                  style={{ paddingRight: '2.6rem' }}
+                  className="staff-portal-input with-toggle"
                 />
                 <button
                   type="button"
@@ -1065,8 +1062,7 @@ export default function StaffLoginModal({ isOpen, onClose, onLoginSuccess }) {
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="Re-enter new password"
                   required
-                  className="staff-portal-input"
-                  style={{ paddingRight: '2.6rem' }}
+                  className="staff-portal-input with-toggle"
                 />
                 <button
                   type="button"

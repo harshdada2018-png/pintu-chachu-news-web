@@ -658,7 +658,7 @@ export default function DeveloperRescueDesk({ onShowToast }) {
 
         <div style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(250px, 100%), 1fr))',
           gap: '0.85rem'
         }}>
           {/* Action 1: Reset Locks */}
@@ -1201,7 +1201,7 @@ export default function DeveloperRescueDesk({ onShowToast }) {
               
               <div style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(2, 1fr)',
+                gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
                 gap: '0.35rem',
                 background: 'var(--bg-contrast)',
                 border: '1px solid var(--border-light)',

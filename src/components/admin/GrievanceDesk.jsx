@@ -541,7 +541,7 @@ export default function GrievanceDesk({ onShowToast }) {
               </div>
 
               {/* Statutory Timelines Tracker */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', background: '#F8FAFC', border: '1px solid #E2E8F0', padding: '0.75rem', borderRadius: 'var(--radius-sm)', fontSize: '0.75rem' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(180px, 100%), 1fr))', gap: '0.75rem', background: '#F8FAFC', border: '1px solid #E2E8F0', padding: '0.75rem', borderRadius: 'var(--radius-sm)', fontSize: '0.75rem' }}>
                 <div>
                   <span style={{ color: '#64748B' }}>24h Acknowledgment Deadline:</span>
                   <div style={{ fontWeight: '700', color: '#1E293B', marginTop: '0.15rem' }}>

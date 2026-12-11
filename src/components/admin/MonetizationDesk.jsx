@@ -2200,7 +2200,7 @@ export default function MonetizationDesk({ onShowToast, articles = [], categorie
               <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: '700', marginBottom: '0.35rem' }}>
                 Campaign Duration Preset (From Right Now):
               </label>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.5rem' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(110px, 100%), 1fr))', gap: '0.5rem' }}>
                 {[
                   { label: 'Next 24 Hours', days: 1 },
                   { label: 'Next 7 Days', days: 7 },

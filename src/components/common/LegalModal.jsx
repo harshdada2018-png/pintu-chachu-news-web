@@ -86,7 +86,7 @@ export default function LegalModal({ isOpen, onClose, initialTab = 'terms', onOp
           aria-label="Close Legal Portal"
         >
           <ArrowLeft size={16} />
-          <span>मुख्य समाचार पर लौटें (ESC)</span>
+          <span>मुख्य समाचार पर लौटें <span className="hide-on-mobile">(ESC)</span></span>
         </button>
       </header>
 

@@ -126,11 +126,11 @@ export default function ColorPaletteCustomizer({ currentTheme, onSaveTheme }) {
   ];
 
   return (
-    <div style={{ background: 'var(--bg-surface)', padding: '1.75rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-light)' }}>
+    <div className="admin-tab-card" style={{ background: 'var(--bg-surface)', padding: '1.75rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-light)', width: '100%', maxWidth: '100%', minWidth: 0, boxSizing: 'border-box', overflowX: 'hidden' }}>
       
       {/* Top Header Row with Prominent Save & Reset Actions */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem', flexWrap: 'wrap', gap: '1rem' }}>
-        <div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem', flexWrap: 'wrap', gap: '1rem', minWidth: 0 }}>
+        <div style={{ minWidth: 0, flex: '1 1 220px' }}>
           <h3 style={{ fontSize: '1.25rem', fontWeight: '800', display: 'flex', alignItems: 'center', gap: '0.55rem', margin: 0, color: 'var(--text-main)', letterSpacing: '-0.02em' }}>
             <Palette size={20} color="var(--accent-indigo)" /> Editorial Color Harmonies & Themes
           </h3>
@@ -212,10 +212,10 @@ export default function ColorPaletteCustomizer({ currentTheme, onSaveTheme }) {
       <div className="color-palette-desk-layout">
         
         {/* COLUMN 1: 10 Curated Editorial Color Harmonies */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', minWidth: 0, width: '100%', maxWidth: '100%' }}>
           
-          <div style={{ background: 'var(--bg-secondary)', padding: '1rem 1.25rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-medium)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
-            <div>
+          <div style={{ background: 'var(--bg-secondary)', padding: '1rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-medium)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', width: '100%', boxSizing: 'border-box' }}>
+            <div style={{ minWidth: 0 }}>
               <span style={{ fontSize: '0.75rem', fontWeight: '800', color: 'var(--text-subtle)', letterSpacing: '0.06em', textTransform: 'uppercase' }}>
                 Curated Harmonies
               </span>
@@ -224,7 +224,7 @@ export default function ColorPaletteCustomizer({ currentTheme, onSaveTheme }) {
               </div>
             </div>
 
-            <div style={{ position: 'relative', width: '220px' }}>
+            <div style={{ position: 'relative', width: '100%', maxWidth: '240px', flex: '1 1 180px' }}>
               <Search size={14} style={{ position: 'absolute', left: '0.65rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-subtle)' }} />
               <input
                 type="text"
@@ -257,16 +257,20 @@ export default function ColorPaletteCustomizer({ currentTheme, onSaveTheme }) {
                     background: isSelected ? 'var(--bg-surface)' : 'var(--bg-secondary)',
                     borderRadius: 'var(--radius-sm)',
                     border: isSelected ? '2px solid var(--accent-indigo)' : '1px solid var(--border-medium)',
-                    padding: '1.1rem 1.25rem',
+                    padding: '1rem',
                     display: 'flex',
                     flexDirection: 'column',
                     gap: '0.75rem',
+                    width: '100%',
+                    maxWidth: '100%',
+                    minWidth: 0,
+                    boxSizing: 'border-box',
                     boxShadow: isSelected ? '0 4px 16px rgba(0, 0, 0, 0.08)' : 'none',
                     transition: 'all 0.15s ease'
                   }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem' }}>
-                    <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.65rem', minWidth: 0 }}>
+                    <div style={{ minWidth: 0, flex: '1 1 190px' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                         <span style={{ fontWeight: '800', fontSize: '0.95rem', color: 'var(--text-main)' }}>
                           {preset.name}
@@ -288,6 +292,9 @@ export default function ColorPaletteCustomizer({ currentTheme, onSaveTheme }) {
                       {preset.beat && (
                         <div style={{
                           display: 'inline-block',
+                          maxWidth: '100%',
+                          whiteSpace: 'normal',
+                          wordBreak: 'break-word',
                           fontSize: '0.68rem',
                           fontWeight: '700',
                           color: 'var(--text-subtle)',
@@ -309,13 +316,15 @@ export default function ColorPaletteCustomizer({ currentTheme, onSaveTheme }) {
                       onClick={() => handleSelectPreset(preset)}
                       className={`btn ${isSelected ? 'btn-primary' : 'btn-outline'}`}
                       style={{
-                        padding: '0.4rem 0.85rem',
+                        padding: '0.45rem 0.85rem',
+                        minHeight: '36px',
                         fontSize: '0.78rem',
                         fontWeight: '700',
                         display: 'flex',
                         alignItems: 'center',
                         gap: '0.35rem',
-                        whiteSpace: 'nowrap'
+                        whiteSpace: 'nowrap',
+                        flexShrink: 0
                       }}
                     >
                       {isSelected ? <Check size={13} /> : <ArrowRight size={13} />}
@@ -323,7 +332,7 @@ export default function ColorPaletteCustomizer({ currentTheme, onSaveTheme }) {
                     </button>
                   </div>
 
-                  <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', margin: 0, lineHeight: 1.45 }}>
+                  <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', margin: 0, lineHeight: 1.45, overflowWrap: 'anywhere' }}>
                     {preset.description}
                   </p>
 
@@ -331,11 +340,14 @@ export default function ColorPaletteCustomizer({ currentTheme, onSaveTheme }) {
                   <div style={{
                     display: 'flex',
                     alignItems: 'center',
+                    flexWrap: 'wrap',
                     gap: '0.5rem',
                     background: 'var(--bg-surface)',
                     padding: '0.5rem 0.75rem',
                     borderRadius: '6px',
-                    border: '1px solid var(--border-light)'
+                    border: '1px solid var(--border-light)',
+                    maxWidth: '100%',
+                    boxSizing: 'border-box'
                   }}>
                     <span style={{ fontSize: '0.7rem', fontWeight: '700', color: 'var(--text-subtle)', marginRight: '0.25rem', textTransform: 'uppercase' }}>
                       Swatches:
@@ -356,7 +368,7 @@ export default function ColorPaletteCustomizer({ currentTheme, onSaveTheme }) {
         </div>
 
         {/* COLUMN 2: Custom Color Controls & Sticky Real-Time Live Preview Desk */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', position: 'sticky', top: '1rem' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', position: 'sticky', top: '1rem', minWidth: 0, width: '100%', maxWidth: '100%' }}>
           
           {/* Section A: Live Preview Desk */}
           <div style={{

@@ -184,13 +184,7 @@ export default function ArticleRevisionModal({
         )}
 
         {/* Modal Body: Split View (Timeline on Left, Inspector on Right) */}
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'minmax(280px, 340px) 1fr',
-          flex: '1 1 auto',
-          minHeight: 0,
-          overflow: 'hidden'
-        }}>
+        <div className="article-revision-split">
           {/* Left Column: Revision Timeline List */}
           <div style={{
             borderRight: '1px solid var(--border-light)',

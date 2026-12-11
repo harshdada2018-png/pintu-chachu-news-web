@@ -630,7 +630,7 @@ export default function StorageSettings() {
               Specify destination email for off-site disaster recovery archives and configure automated schedule interval.
             </p>
 
-            <form onSubmit={handleSaveSettings} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '1rem', alignItems: 'flex-end' }}>
+            <form onSubmit={handleSaveSettings} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(250px, 100%), 1fr))', gap: '1rem', alignItems: 'flex-end' }}>
               <div>
                 <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-main)', textTransform: 'uppercase', marginBottom: '0.35rem' }}>
                   Target Delivery Email (Recipient)
@@ -1145,7 +1145,7 @@ export default function StorageSettings() {
           </div>
 
           {/* Cache Management & Manual Purge Actions */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '1rem' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(250px, 100%), 1fr))', gap: '1rem' }}>
             
             {/* Client Browser Storage */}
             <div style={{ background: 'var(--bg-surface)', padding: '1.25rem', borderRadius: '4px', border: '1px solid var(--border-medium)' }}>

@@ -21,6 +21,8 @@ import {
   evaluateOtpAttempt
 } from './securityGuards.js';
 
+const TRUSTED_ORIGIN_REGEX = /^https:\/\/([a-z0-9-]+\.)?pintu-chachu-news-web\.pages\.dev$/i;
+const LOCAL_ORIGINS = new Set(['http://localhost:5174', 'http://127.0.0.1:5174']);
 const TRUSTED_ORIGIN_REGEX = /^https:\/\/(([a-z0-9-]+\.)?pintu-chachu-news-web\.pages\.dev|(www\.)?publicspark\.in)$/i;
 const LOCAL_ORIGINS = new Set([
   'http://localhost:5173',
@@ -33,19 +35,26 @@ const LOCAL_ORIGINS = new Set([
 
 function resolveAllowedOrigin(request) {
   const origin = request?.headers?.get?.('Origin') || '';
+  if (TRUSTED_ORIGIN_REGEX.test(origin) || LOCAL_ORIGINS.has(origin)) {
   if (origin && (TRUSTED_ORIGIN_REGEX.test(origin) || LOCAL_ORIGINS.has(origin))) {
     return origin;
   }
+  return 'https://pintu-chachu-news-web.pages.dev';
   return null;
 }
 
 const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': 'https://pintu-chachu-news-web.pages.dev',
   'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, Authorization',
   'Vary': 'Origin'
 };
 
 function getCorsHeadersForRequest(request) {
+  return {
+    ...CORS_HEADERS,
+    'Access-Control-Allow-Origin': resolveAllowedOrigin(request)
+  };
   const allowedOrigin = resolveAllowedOrigin(request);
   return allowedOrigin
     ? { ...CORS_HEADERS, 'Access-Control-Allow-Origin': allowedOrigin }
