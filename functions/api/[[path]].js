@@ -1118,8 +1118,112 @@ async function handleApiRequest(request, env) {
 
     // 6. Ads Active & History & Tracking
     if (request.method === 'GET' && path === '/api/ads/active') {
+      const category = (url.searchParams.get('category') || '').toLowerCase().trim();
+      const articleId = (url.searchParams.get('articleId') || '').trim();
       const settings = await getKv(db, 'settings', {});
-      return jsonResponse({ success: true, slots: settings.ads || settings.monetization || {} }, 200, publicCacheHeaders(request));
+      const adsConfig = settings.monetization || settings.adsConfig || settings.ads || {};
+      const publisherId = String(adsConfig.adSensePublisherId || '').trim();
+      const rawSlots = adsConfig.slots || {};
+      const slotKeys = ['header', 'in_article', 'sidebar', 'home_feed', 'footer', 'mobile_footer'];
+      const evaluatedSlots = {};
+      const nowMs = Date.now();
+
+      for (const key of slotKeys) {
+        const slot = rawSlots[key];
+        if (!slot || !slot.enabled) {
+          evaluatedSlots[key] = { action: 'none', reason: 'slot_disabled' };
+          continue;
+        }
+        const hasAdSenseFallback = Boolean(publisherId && slot.adSlotId && String(slot.adSlotId).trim());
+        const makeAdSenseDecision = (reason) => (
+          hasAdSenseFallback
+            ? {
+                action: 'adsense',
+                type: 'adsense',
+                publisherId,
+                adSlotId: String(slot.adSlotId).trim(),
+                desktopDimensions: slot.desktopDimensions,
+                mobileDimensions: slot.mobileDimensions,
+                reason
+              }
+            : { action: 'none', reason }
+        );
+
+        if (slot.type === 'adsense') {
+          evaluatedSlots[key] = makeAdSenseDecision('adsense_active');
+          continue;
+        }
+
+        if (slot.type === 'sponsor') {
+          if (slot.status === 'paused') {
+            evaluatedSlots[key] = makeAdSenseDecision('sponsor_paused');
+            continue;
+          }
+          const startStr = slot.startDateTime || (slot.startDate ? `${slot.startDate}T00:00:00` : '');
+          const startMs = startStr ? new Date(startStr).getTime() : NaN;
+          if (!isNaN(startMs) && nowMs < startMs) {
+            evaluatedSlots[key] = { ...makeAdSenseDecision('sponsor_not_started'), nextStartsAt: startStr };
+            continue;
+          }
+          const endStr = slot.endDateTime || (slot.endDate ? `${slot.endDate}T23:59:59` : '');
+          const endMs = endStr ? new Date(endStr).getTime() : NaN;
+          if (!isNaN(endMs) && nowMs > endMs) {
+            evaluatedSlots[key] = makeAdSenseDecision('sponsor_expired');
+            continue;
+          }
+          if (articleId && slot.excludeArticleIds) {
+            const excluded = Array.isArray(slot.excludeArticleIds)
+              ? slot.excludeArticleIds
+              : String(slot.excludeArticleIds).split(',').map(s => s.trim());
+            if (excluded.includes(articleId)) {
+              evaluatedSlots[key] = makeAdSenseDecision('article_excluded');
+              continue;
+            }
+          }
+          if (slot.scope === 'category') {
+            const targetCat = String(slot.targetCategory || 'all').toLowerCase().trim();
+            if (targetCat !== 'all' && category && category !== targetCat) {
+              evaluatedSlots[key] = makeAdSenseDecision('category_mismatch');
+              continue;
+            }
+          }
+          if (slot.scope === 'article' && slot.targetArticleId && String(slot.targetArticleId).trim()) {
+            if (articleId !== String(slot.targetArticleId).trim()) {
+              evaluatedSlots[key] = makeAdSenseDecision('article_mismatch');
+              continue;
+            }
+          }
+          if (!slot.sponsorBannerUrl) {
+            evaluatedSlots[key] = makeAdSenseDecision('sponsor_missing_banner');
+            continue;
+          }
+          evaluatedSlots[key] = {
+            action: 'sponsor',
+            type: 'sponsor',
+            bannerUrl: slot.sponsorBannerUrl,
+            targetUrl: slot.sponsorTargetUrl || '#',
+            sponsorName: slot.sponsorName || 'Featured Partner',
+            campaignId: slot.campaignId || slot.id || key,
+            startsAt: startStr,
+            expiresAt: endStr,
+            desktopDimensions: slot.desktopDimensions,
+            mobileDimensions: slot.mobileDimensions,
+            whatsappNumber: slot.whatsappNumber || '',
+            whatsappMessage: slot.whatsappMessage || '',
+            reason: 'sponsor_active'
+          };
+          continue;
+        }
+
+        evaluatedSlots[key] = { action: 'none', reason: 'unknown' };
+      }
+
+      return jsonResponse({
+        success: true,
+        serverTime: new Date().toISOString(),
+        context: { category, articleId },
+        slots: evaluatedSlots
+      }, 200, publicCacheHeaders(request));
     }
 
     if (request.method === 'GET' && path === '/api/ads/history') {
@@ -1128,6 +1232,32 @@ async function handleApiRequest(request, env) {
     }
 
     if (request.method === 'POST' && (path === '/api/ads/track/impression' || path === '/api/ads/track/click')) {
+      const clientIp = (request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For') || 'unknown').split(',')[0].trim();
+      const adRl = await checkEdgeRateLimit(db, `ad_track:${clientIp}`, 60, 60000);
+      if (!adRl.allowed) {
+        return jsonResponse({ success: false, error: 'Too many tracking requests.' }, 429, { 'Retry-After': String(adRl.retryAfterSec) });
+      }
+      const body = await request.json().catch(() => ({}));
+      const campaignId = String(body.campaignId || '').trim();
+      if (campaignId) {
+        const isClick = path === '/api/ads/track/click';
+        const history = await getKv(db, 'ad_history', []);
+        let updated = false;
+        const nextHistory = (Array.isArray(history) ? history : []).map(item => {
+          if (item && String(item.id) === campaignId) {
+            updated = true;
+            return {
+              ...item,
+              impressions: isClick ? (item.impressions || 0) : (item.impressions || 0) + 1,
+              clicks: isClick ? (item.clicks || 0) + 1 : (item.clicks || 0)
+            };
+          }
+          return item;
+        });
+        if (updated) {
+          await setKv(db, 'ad_history', nextHistory);
+        }
+      }
       return jsonResponse({ success: true });
     }
 

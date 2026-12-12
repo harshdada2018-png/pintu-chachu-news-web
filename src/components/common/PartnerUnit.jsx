@@ -148,19 +148,38 @@ export default function PartnerUnit({ position = 'in_article', className = '', c
     return () => observer.disconnect();
   }, [isRealAdSense]);
 
-  // Trigger Google AdSense script push safely in live production
+  // Trigger Google AdSense script load & push safely in live production
   useEffect(() => {
-    if (isRealAdSense && adRef.current && !pushedRef.current) {
+    if (isRealAdSense && adRef.current && !pushedRef.current && typeof window !== 'undefined' && typeof document !== 'undefined') {
       try {
-        if (typeof window !== 'undefined') {
-          (window.adsbygoogle = window.adsbygoogle || []).push({});
-          pushedRef.current = true;
+        const pubId = String(activeDecision.publisherId || '').trim();
+        let script = document.getElementById('ps-adsense-script');
+        if (!script && /^ca-pub-\d{16}$/i.test(pubId)) {
+          script = document.createElement('script');
+          script.id = 'ps-adsense-script';
+          script.async = true;
+          script.crossOrigin = 'anonymous';
+          script.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(pubId)}`;
+          script.dataset.adsenseStatus = 'loading';
+          script.onload = () => {
+            script.dataset.adsenseStatus = 'loaded';
+          };
+          script.onerror = () => {
+            script.dataset.adsenseStatus = 'error';
+            setIsUnfilled(true);
+          };
+          document.head.appendChild(script);
+        } else if (script && script.dataset.adsenseStatus === 'error') {
+          setIsUnfilled(true);
+          return;
         }
+        (window.adsbygoogle = window.adsbygoogle || []).push({});
+        pushedRef.current = true;
       } catch (err) {
         console.warn(`[PartnerUnit] AdSense push safe catch for (${position}):`, err);
       }
     }
-  }, [isRealAdSense, position]);
+  }, [isRealAdSense, activeDecision?.publisherId, position]);
 
   // Direct Sponsor Viewport Impression Tracker
   // Fires verified impression when at least 50% of the unit remains visible in viewport for >500ms
@@ -382,7 +401,7 @@ export default function PartnerUnit({ position = 'in_article', className = '', c
         ) : null
       ) : isRealAdSense ? (
         /* RENDER CASE B: Real Google AdSense Tag (Production Environment) */
-        <div style={{ width: '100%', minHeight: (position === 'header' || position === 'footer') ? '90px' : '250px', textAlign: 'center' }}>
+        <div style={{ width: '100%', minHeight: 0, textAlign: 'center' }}>
           <ins
             ref={adRef}
             className="adsbygoogle"
