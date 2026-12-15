@@ -1159,14 +1159,20 @@ async function handleApiRequest(request, env) {
             evaluatedSlots[key] = makeAdSenseDecision('sponsor_paused');
             continue;
           }
+          const parseIstDateTimeMs = (dtStr) => {
+            if (!dtStr) return NaN;
+            const s = String(dtStr).trim();
+            if (/Z$|[+-]\d{2}:?\d{2}$/i.test(s)) return new Date(s).getTime();
+            return new Date(`${s}+05:30`).getTime();
+          };
           const startStr = slot.startDateTime || (slot.startDate ? `${slot.startDate}T00:00:00` : '');
-          const startMs = startStr ? new Date(startStr).getTime() : NaN;
+          const startMs = parseIstDateTimeMs(startStr);
           if (!isNaN(startMs) && nowMs < startMs) {
             evaluatedSlots[key] = { ...makeAdSenseDecision('sponsor_not_started'), nextStartsAt: startStr };
             continue;
           }
           const endStr = slot.endDateTime || (slot.endDate ? `${slot.endDate}T23:59:59` : '');
-          const endMs = endStr ? new Date(endStr).getTime() : NaN;
+          const endMs = parseIstDateTimeMs(endStr);
           if (!isNaN(endMs) && nowMs > endMs) {
             evaluatedSlots[key] = makeAdSenseDecision('sponsor_expired');
             continue;
