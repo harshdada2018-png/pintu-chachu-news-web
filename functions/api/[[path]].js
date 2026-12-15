@@ -1111,6 +1111,44 @@ async function handleApiRequest(request, env) {
         const existing = await getKv(db, 'settings', {});
         const section = path.split('/').pop();
         existing[section] = body;
+
+        if ((section === 'monetization' || section === 'ads') && body && body.slots && typeof body.slots === 'object') {
+          const history = await getKv(db, 'ad_history', []);
+          const nextHistory = Array.isArray(history) ? [...history] : [];
+          for (const [slotKey, slot] of Object.entries(body.slots)) {
+            if (slot && slot.enabled && slot.type === 'sponsor' && slot.sponsorBannerUrl) {
+              const startDt = slot.startDateTime || (slot.startDate ? `${slot.startDate}T00:00` : '');
+              const endDt = slot.endDateTime || (slot.endDate ? `${slot.endDate}T23:59` : '');
+              const existingIdx = nextHistory.findIndex(c =>
+                c && c.slotKey === slotKey && c.sponsorBannerUrl === slot.sponsorBannerUrl && (c.startDateTime || '') === startDt && (c.endDateTime || '') === endDt
+              );
+              const campId = existingIdx >= 0 ? nextHistory[existingIdx].id : (slot.campaignId || `ad_${slotKey}_${Date.now()}`);
+              const campRecord = {
+                id: campId,
+                slotKey,
+                slotName: slot.name || slotKey,
+                sponsorName: slot.sponsorName || 'Featured Partner',
+                sponsorBannerUrl: slot.sponsorBannerUrl,
+                sponsorTargetUrl: slot.sponsorTargetUrl || '',
+                startDateTime: startDt,
+                endDateTime: endDt,
+                scope: slot.scope || 'global',
+                targetCategory: slot.targetCategory || 'all',
+                targetArticleId: slot.targetArticleId || '',
+                status: slot.status || 'active',
+                impressions: existingIdx >= 0 ? (nextHistory[existingIdx].impressions || 0) : 0,
+                clicks: existingIdx >= 0 ? (nextHistory[existingIdx].clicks || 0) : 0,
+                createdAt: existingIdx >= 0 ? nextHistory[existingIdx].createdAt : new Date().toISOString(),
+                updatedAt: new Date().toISOString()
+              };
+              if (existingIdx >= 0) nextHistory[existingIdx] = campRecord;
+              else nextHistory.unshift(campRecord);
+              existing[section].slots[slotKey] = { ...slot, campaignId: campId };
+            }
+          }
+          await setKv(db, 'ad_history', capKvRecordList(nextHistory, { maxItems: 100, maxJsonBytes: 750000 }));
+        }
+
         await setKv(db, 'settings', existing);
         return jsonResponse({ success: true, settings: existing[section] });
       }
@@ -1233,7 +1271,37 @@ async function handleApiRequest(request, env) {
     }
 
     if (request.method === 'GET' && path === '/api/ads/history') {
-      const history = await getKv(db, 'ad_history', []);
+      let history = await getKv(db, 'ad_history', []);
+      if (!Array.isArray(history) || history.length === 0) {
+        const settings = await getKv(db, 'settings', {});
+        const adsConfig = settings.monetization || settings.adsConfig || settings.ads || {};
+        const seeded = [];
+        for (const [slotKey, slot] of Object.entries(adsConfig.slots || {})) {
+          if (slot && slot.enabled && slot.type === 'sponsor' && slot.sponsorBannerUrl) {
+            seeded.push({
+              id: slot.campaignId || slotKey,
+              slotKey,
+              slotName: slot.name || slotKey,
+              sponsorName: slot.sponsorName || 'Featured Partner',
+              sponsorBannerUrl: slot.sponsorBannerUrl,
+              sponsorTargetUrl: slot.sponsorTargetUrl || '',
+              startDateTime: slot.startDateTime || (slot.startDate ? `${slot.startDate}T00:00` : ''),
+              endDateTime: slot.endDateTime || (slot.endDate ? `${slot.endDate}T23:59` : ''),
+              scope: slot.scope || 'global',
+              targetCategory: slot.targetCategory || 'all',
+              targetArticleId: slot.targetArticleId || '',
+              status: slot.status || 'active',
+              impressions: 0,
+              clicks: 0,
+              createdAt: new Date().toISOString()
+            });
+          }
+        }
+        if (seeded.length > 0) {
+          history = seeded;
+          await setKv(db, 'ad_history', history);
+        }
+      }
       return jsonResponse({ success: true, history });
     }
 
