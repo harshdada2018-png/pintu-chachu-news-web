@@ -7,7 +7,8 @@ import {
   History, RotateCcw, Trash2, Copy, Eye, Edit3,
   BarChart2, TrendingUp, MousePointer, Share2, MessageCircle, Maximize2
 } from 'lucide-react';
-import { getAdSettings, syncAdSettingsServer, fetchAdSettings, fetchAdHistory, deleteAdHistoryItem, updateAdHistoryItem, parseSponsorTargetUrl, getSlotDimensionGuard } from '../../services/monetizationService';
+import { getAdSettings, saveAdSettingsLocal, syncAdSettingsServer, fetchAdSettings, fetchAdHistory, deleteAdHistoryItem, updateAdHistoryItem, parseSponsorTargetUrl, getSlotDimensionGuard } from '../../services/monetizationService';
+import { getAuthHeaders } from '../../services/authClient';
 import { compressImageToWebP } from '../../services/mediaService';
 import { DEFAULT_NEWSROOM_CATEGORIES } from '../../services/taxonomyService';
 
@@ -200,7 +201,8 @@ export default function MonetizationDesk({ onShowToast, articles = [], categorie
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-admin-key': 'publicspark-admin-secret-key-2026'
+          'x-admin-key': 'publicspark-admin-secret-key-2026',
+          ...getAuthHeaders()
         },
         body: JSON.stringify({
           imageBase64: dataUrl,
@@ -241,32 +243,31 @@ export default function MonetizationDesk({ onShowToast, articles = [], categorie
       if (onShowToast) onShowToast('Monetization settings & placements saved! Active campaign recorded.');
       
       // Auto-clear direct sponsor form inputs so the placement space is immediately fresh to place new ads
-      setAdConfig(prev => {
-        const updatedSlots = { ...prev.slots };
-        let hasCleared = false;
-        Object.keys(updatedSlots).forEach(sKey => {
-          const sl = updatedSlots[sKey];
-          if (sl && sl.type === 'sponsor' && (sl.sponsorBannerUrl || sl.sponsorName)) {
-            updatedSlots[sKey] = {
-              ...sl,
-              sponsorName: '',
-              sponsorBannerUrl: '',
-              sponsorTargetUrl: '',
-              startDateTime: '',
-              endDateTime: '',
-              startDate: '',
-              endDate: '',
-              targetArticleId: '',
-              excludeArticleIds: ''
-            };
-            hasCleared = true;
-          }
-        });
-        if (hasCleared) {
-          saveAdSettingsLocal({ ...prev, slots: updatedSlots });
+      const updatedSlots = { ...adConfig.slots };
+      let hasCleared = false;
+      Object.keys(updatedSlots).forEach(sKey => {
+        const sl = updatedSlots[sKey];
+        if (sl && sl.type === 'sponsor' && (sl.sponsorBannerUrl || sl.sponsorName)) {
+          updatedSlots[sKey] = {
+            ...sl,
+            sponsorName: '',
+            sponsorBannerUrl: '',
+            sponsorTargetUrl: '',
+            startDateTime: '',
+            endDateTime: '',
+            startDate: '',
+            endDate: '',
+            targetArticleId: '',
+            excludeArticleIds: ''
+          };
+          hasCleared = true;
         }
-        return hasCleared ? { ...prev, slots: updatedSlots } : prev;
       });
+      if (hasCleared) {
+        const nextConfig = { ...adConfig, slots: updatedSlots };
+        saveAdSettingsLocal(nextConfig);
+        setAdConfig(nextConfig);
+      }
 
       // Refresh campaign archive snapshots
       fetchAdHistory().then(hist => {
@@ -346,7 +347,8 @@ export default function MonetizationDesk({ onShowToast, articles = [], categorie
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-admin-key': 'publicspark-admin-secret-key-2026'
+          'x-admin-key': 'publicspark-admin-secret-key-2026',
+          ...getAuthHeaders()
         },
         body: JSON.stringify({
           imageBase64: dataUrl,

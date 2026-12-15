@@ -550,6 +550,7 @@ export async function fetchAdHistory() {
     if (res.ok) {
       const data = await res.json();
       if (Array.isArray(data)) return data;
+      if (Array.isArray(data?.history)) return data.history;
     }
   } catch (err) {
     console.warn('[MonetizationService] Failed to fetch ad history:', err);
