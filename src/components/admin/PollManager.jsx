@@ -13,7 +13,8 @@ import {
   ThumbsDown, 
   Check, 
   AlertTriangle,
-  Sparkles
+  Sparkles,
+  RefreshCw
 } from 'lucide-react';
 import { getAuthHeaders } from '../../services/authClient';
 
@@ -31,24 +32,42 @@ export default function PollManager() {
   });
 
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState(null);
   const [previewVoted, setPreviewVoted] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
 
-  // Fetch current poll from backend
+  // Fetch current poll from backend (always bypass edge/browser cache using auth header + timestamp)
+  const fetchLivePoll = async (isManualRefresh = false) => {
+    if (isManualRefresh) setRefreshing(true);
+    try {
+      const res = await fetch(`/api/poll?_t=${Date.now()}`, {
+        headers: { ...getAuthHeaders() },
+        cache: 'no-store'
+      });
+      const data = await res.json();
+      if (data && data.question) {
+        setPoll(data);
+      }
+      if (isManualRefresh) {
+        setFeedback({ type: 'success', text: 'Live poll results refreshed!' });
+        setTimeout(() => setFeedback(null), 3000);
+      }
+    } catch (err) {
+      console.warn('[PollManager] Failed to fetch poll:', err);
+      if (isManualRefresh) {
+        setFeedback({ type: 'error', text: 'Failed to refresh poll results.' });
+        setTimeout(() => setFeedback(null), 4000);
+      }
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  };
+
   useEffect(() => {
-    fetch('/api/poll')
-      .then(res => res.json())
-      .then(data => {
-        if (data && data.question) {
-          setPoll(data);
-        }
-      })
-      .catch(err => {
-        console.warn('[PollManager] Failed to fetch poll:', err);
-      })
-      .finally(() => setLoading(false));
+    fetchLivePoll(false);
   }, []);
 
   // Update option label
@@ -202,6 +221,32 @@ export default function PollManager() {
           >
             {poll.enabled ? <CheckCircle2 size={16} /> : <EyeOff size={16} />}
             <span>{poll.enabled ? 'Live on Site (सक्रिय)' : 'Hidden (निष्क्रिय)'}</span>
+          </button>
+
+          {/* Refresh Live Results Button */}
+          <button
+            type="button"
+            onClick={() => fetchLivePoll(true)}
+            disabled={refreshing || saving}
+            style={{
+              padding: '0.5rem 0.85rem',
+              borderRadius: 'var(--radius-sm)',
+              border: '1px solid var(--border-medium)',
+              background: 'var(--bg-surface)',
+              color: 'var(--text-main)',
+              cursor: refreshing ? 'wait' : 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '0.45rem',
+              fontSize: '0.82rem',
+              fontWeight: '700',
+              transition: 'all 0.15s ease'
+            }}
+            title="Fetch latest live vote counts from server"
+          >
+            <RefreshCw size={15} className={refreshing ? 'spin' : ''} />
+            <span>{refreshing ? 'Refreshing...' : 'Refresh Results'}</span>
           </button>
 
           {/* Save Button */}
