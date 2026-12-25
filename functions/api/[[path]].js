@@ -1035,7 +1035,11 @@ async function handleApiRequest(request, env) {
         getKv(db, 'analytics_agg_v1', null),
         getKv(db, 'analytics_likes_v1', null)
       ]);
-      let articles = (articlesRes?.results || []).map(r => JSON.parse(r.data_json));
+      let articles = (articlesRes?.results || []).map(r => {
+        const a = JSON.parse(r.data_json);
+        const imgUrl = a.featured_image || a.image || '';
+        return imgUrl ? { ...a, featured_image: imgUrl, image: a.image || imgUrl } : a;
+      });
 
       if (aggStats?.articles || likesStats) {
         articles = articles.map(a => {

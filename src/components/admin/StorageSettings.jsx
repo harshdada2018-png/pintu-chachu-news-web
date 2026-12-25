@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { 
   HardDrive, Database, ShieldAlert, Trash2, RefreshCw, CheckCircle2, CheckCircle,
-  Zap, Server, Globe, Cpu, Layers, ExternalLink, Copy, Check, FileCode,
+  Zap, Server, Globe, Layers, ExternalLink, Copy, Check, FileCode,
   Download, Send, Mail, Calendar, Clock, ShieldCheck, Archive, AlertCircle, AlertTriangle, Volume2
 } from 'lucide-react';
 import { getClientStorageStats, purgeClientCache } from '../../services/cacheService';
@@ -1112,33 +1112,6 @@ export default function StorageSettings() {
               <div style={{ marginTop: '1rem', paddingTop: '0.75rem', borderTop: '1px solid var(--border-light)', fontSize: '0.75rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', color: 'var(--text-subtle)' }}>
                 <span>Storage: Cloudflare KV (1 GB Zero Card Tier)</span>
                 <span style={{ color: 'var(--text-main)', fontWeight: 600 }}>Alert: 80% (819 MB) • Purge: 90% (921 MB)</span>
-              </div>
-            </div>
-
-            {/* Tier 4: Cloudflare Worker Isolate RAM */}
-            <div style={{ background: 'var(--bg-surface)', padding: '1.25rem', borderRadius: '4px', border: '1px solid var(--border-medium)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontWeight: 700, fontSize: '0.9rem', color: 'var(--text-main)' }}>
-                    <Cpu size={16} color="#8b5cf6" /> Worker Isolate RAM
-                  </span>
-                  <span style={{ fontSize: '0.75rem', padding: '0.2rem 0.5rem', borderRadius: '12px', background: 'var(--accent-indigo-bg, rgba(99, 102, 241, 0.12))', color: 'var(--accent-indigo)', fontWeight: 700 }}>
-                    Worker Heap
-                  </span>
-                </div>
-                <div style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--text-main)', fontFamily: 'monospace' }}>
-                  {serverStats?.serverRam?.heapUsedMb || 13.88} <span style={{ fontSize: '0.85rem', fontWeight: 500, color: 'var(--text-subtle)' }}>/ {serverStats?.serverRam?.limitMb || 128} MB</span>
-                </div>
-                <div style={{ width: '100%', background: 'var(--bg-tertiary, var(--border-medium))', height: '8px', borderRadius: '4px', overflow: 'hidden', margin: '0.75rem 0' }}>
-                  <div style={{ width: `${Math.min(100, Math.max(1, (((serverStats?.serverRam?.heapUsedMb || 13.88) / 128) * 100))).toFixed(1)}%`, background: '#8b5cf6', height: '100%' }} />
-                </div>
-                <p style={{ fontSize: '0.75rem', color: 'var(--text-subtle)', margin: 0 }}>
-                  Edge execution isolate memory (Cloudflare Free Tier Limit: 128 MB per isolate)
-                </p>
-              </div>
-              <div style={{ marginTop: '1rem', paddingTop: '0.75rem', borderTop: '1px solid var(--border-light)', fontSize: '0.75rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', color: 'var(--text-subtle)' }}>
-                <span>Max Isolate: 128 MB</span>
-                <span style={{ color: 'var(--text-main)', fontWeight: 600 }}>Alert: 80% (102 MB) • Purge: 90% (115 MB)</span>
               </div>
             </div>
 
