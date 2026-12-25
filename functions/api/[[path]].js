@@ -150,6 +150,30 @@ function capKvRecordList(list, { maxItems = 100, maxJsonBytes = 750000, removabl
   return arr;
 }
 
+const initializedAudioDbs = new WeakSet();
+async function ensureAudioCacheTable(audioDb) {
+  if (!audioDb || initializedAudioDbs.has(audioDb)) return;
+  try {
+    await audioDb.prepare(
+      `CREATE TABLE IF NOT EXISTS audio_cache (
+        cache_key TEXT PRIMARY KEY,
+        article_id TEXT NOT NULL,
+        lang TEXT NOT NULL,
+        clip_type TEXT NOT NULL,
+        mime_type TEXT NOT NULL DEFAULT 'audio/webm',
+        audio_base64 TEXT NOT NULL,
+        size_bytes INTEGER DEFAULT 0,
+        created_at TEXT NOT NULL,
+        last_accessed_at TEXT NOT NULL
+      )`
+    ).run();
+    await audioDb.prepare('CREATE INDEX IF NOT EXISTS idx_audio_cache_created ON audio_cache(created_at)').run();
+    initializedAudioDbs.add(audioDb);
+  } catch (_e) {
+    // Allow insert step to report concrete D1 error if binding is unavailable
+  }
+}
+
 function getAudioDb(env, lang) {
   const baseLang = normalizeLang(lang).split(/[-_]/)[0];
   if (baseLang === 'hi' && env?.DB_AUDIO_HI) return { audioDb: env.DB_AUDIO_HI, shard: 'DB_AUDIO_HI', dedicated: true };
@@ -825,6 +849,7 @@ async function synthesizeAndCacheAudioEdge({ env, articleId, lang, clipType = 'f
   const nowIso = new Date().toISOString();
   const { audioDb, shard, dedicated } = getAudioDb(env, targetLang);
   const caps = getAudioDbCapBytes(dedicated);
+  await ensureAudioCacheTable(audioDb);
 
   if (!forceRegenerate) {
     const cached = await audioDb.prepare('SELECT size_bytes, mime_type, created_at FROM audio_cache WHERE cache_key = ?').bind(cacheKey).first().catch(() => null);
@@ -943,14 +968,22 @@ async function synthesizeAndCacheAudioEdge({ env, articleId, lang, clipType = 'f
   let finalAudioUrl = audioPayload.dataUrl || `data:${audioPayload.mime};base64,${audioPayload.audioBase64}`;
   await audioDb.prepare('DELETE FROM audio_cache WHERE cache_key = ? OR cache_key LIKE ?').bind(cacheKey, `${cacheKey}::%`).run().catch(() => {});
 
-  const chunkSize = 800000;
+  const chunkSize = 500000;
   let allSaved = true;
+  let dbSaveError = null;
   for (let idx = 0, offset = 0; offset < audioPayload.audioBase64.length; idx++, offset += chunkSize) {
     const partKey = idx === 0 ? cacheKey : `${cacheKey}::${String(idx).padStart(3, '0')}`;
     const partB64 = audioPayload.audioBase64.slice(offset, offset + chunkSize);
-    const ok = await audioDb.prepare(
-      'INSERT INTO audio_cache (cache_key, article_id, lang, clip_type, mime_type, audio_base64, size_bytes, created_at, last_accessed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-    ).bind(partKey, rawArticleId, targetLang, clipType, audioPayload.mime, partB64, idx === 0 ? audioPayload.sizeBytes : 0, nowIso, nowIso).run().then(() => true).catch(() => false);
+    let ok = false;
+    try {
+      await audioDb.prepare(
+        'INSERT INTO audio_cache (cache_key, article_id, lang, clip_type, mime_type, audio_base64, size_bytes, created_at, last_accessed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      ).bind(partKey, rawArticleId, targetLang, clipType, audioPayload.mime, partB64, idx === 0 ? audioPayload.sizeBytes : 0, nowIso, nowIso).run();
+      ok = true;
+    } catch (insertErr) {
+      dbSaveError = insertErr?.message || 'D1 audio_cache insert failed';
+      ok = false;
+    }
     if (!ok) {
       allSaved = false;
       await audioDb.prepare('DELETE FROM audio_cache WHERE cache_key = ? OR cache_key LIKE ?').bind(cacheKey, `${cacheKey}::%`).run().catch(() => {});
@@ -975,7 +1008,9 @@ async function synthesizeAndCacheAudioEdge({ env, articleId, lang, clipType = 'f
     shard,
     model: audioPayload.model,
     status: 'done',
-    isCached: false
+    isCached: false,
+    dbSaved: allSaved,
+    dbSaveError
   };
 }
 
@@ -2689,6 +2724,7 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
       const cacheKey = decodeURIComponent(path.slice('/api/tts/audio/'.length));
       const langHint = normalizeLang(url.searchParams.get('lang') || parseAudioLangFromCacheKey(cacheKey) || 'hi');
       const { audioDb } = getAudioDb(env, langHint);
+      await ensureAudioCacheTable(audioDb);
       let rows = await audioDb.prepare('SELECT cache_key, mime_type, audio_base64 FROM audio_cache WHERE cache_key = ? OR cache_key LIKE ? ORDER BY cache_key ASC')
         .bind(cacheKey, `${cacheKey}::%`).all().catch(() => ({ results: [] }));
       if ((!rows?.results || rows.results.length === 0) && audioDb !== db) {
