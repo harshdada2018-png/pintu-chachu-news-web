@@ -485,7 +485,15 @@ function StoryEditorModal({ article, categories, onClose, onSave, onOpenRevision
               </div>
               <input
                 type="datetime-local"
-                value={formData.scheduledPublishTime ? formData.scheduledPublishTime.slice(0, 16) : ''}
+                value={(() => {
+                  const raw = formData.scheduledPublishTime;
+                  if (!raw) return '';
+                  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(raw)) return raw;
+                  const d = new Date(raw);
+                  if (isNaN(d.getTime())) return String(raw).slice(0, 16);
+                  const pad = (n) => String(n).padStart(2, '0');
+                  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+                })()}
                 onChange={(e) => setFormData({ ...formData, scheduledPublishTime: e.target.value })}
                 min={new Date().toISOString().slice(0, 16)}
                 style={{ width: '100%', padding: '0.55rem', borderRadius: 'var(--radius-sm)', border: '1px solid #60A5FA', background: '#FFFFFF', fontSize: '0.88rem', fontWeight: '700', color: '#1E3A8A', boxSizing: 'border-box' }}

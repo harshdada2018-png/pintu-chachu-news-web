@@ -217,7 +217,7 @@ async function speakWithWebSpeechFallback(cleanedText, normalizedLang, onStartCa
     activeFallbackTimer = null;
   }
 
-  const chunks = splitTextIntoSentences(cleanedText.slice(0, 4000));
+  const chunks = splitTextIntoSentences(cleanedText.slice(0, 25000));
   if (chunks.length === 0) {
     if (onEndCallback) onEndCallback();
     return;

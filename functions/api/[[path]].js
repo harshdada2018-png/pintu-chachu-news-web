@@ -547,15 +547,34 @@ function bytesToBase64(bytes) {
   return btoa(outBin);
 }
 
-function pcmBase64ToWavBytes(base64Data, mimeType = '') {
+function extractPcmFromAudioBytes(decodedBytes, mimeType = '') {
   const lower = String(mimeType || '').toLowerCase();
-  const decodedBytes = fastBase64ToBytes(base64Data);
-  if (lower.includes('wav') || lower.includes('mp3') || lower.includes('mpeg') || lower.includes('ogg') || lower.includes('webm') || lower.includes('opus')) {
-    return { bytes: decodedBytes, mime: mimeType || 'audio/wav' };
+  if (!lower.includes('wav') && !lower.includes('mp3') && !lower.includes('mpeg') && !lower.includes('ogg') && !lower.includes('webm') && !lower.includes('opus')) {
+    const rateMatch = lower.match(/rate=(\d+)/);
+    return { pcm: decodedBytes, sampleRate: rateMatch ? Number(rateMatch[1]) : 24000 };
   }
-  const pcmLen = decodedBytes.length;
-  const rateMatch = lower.match(/rate=(\d+)/);
-  const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
+  if (lower.includes('wav') && decodedBytes.length > 44 &&
+      decodedBytes[0] === 82 && decodedBytes[1] === 73 && decodedBytes[2] === 70 && decodedBytes[3] === 70 &&
+      decodedBytes[8] === 87 && decodedBytes[9] === 65 && decodedBytes[10] === 86 && decodedBytes[11] === 69) {
+    const view = new DataView(decodedBytes.buffer, decodedBytes.byteOffset, decodedBytes.byteLength);
+    const sampleRate = view.getUint32(24, true) || 24000;
+    let offset = 12;
+    while (offset + 8 <= decodedBytes.length) {
+      const id = String.fromCharCode(decodedBytes[offset], decodedBytes[offset + 1], decodedBytes[offset + 2], decodedBytes[offset + 3]);
+      const size = view.getUint32(offset + 4, true);
+      if (id === 'data') {
+        const start = offset + 8;
+        return { pcm: decodedBytes.subarray(start, Math.min(decodedBytes.length, start + size)), sampleRate };
+      }
+      offset += 8 + size + (size % 2);
+    }
+    return { pcm: decodedBytes.subarray(44), sampleRate };
+  }
+  return null;
+}
+
+function buildWavFromPcmBytes(pcmBytes, sampleRate = 24000) {
+  const pcmLen = pcmBytes.length;
   const wav = new Uint8Array(44 + pcmLen);
   const view = new DataView(wav.buffer);
   const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) wav[off + i] = s.charCodeAt(i); };
@@ -572,8 +591,22 @@ function pcmBase64ToWavBytes(base64Data, mimeType = '') {
   view.setUint16(34, 16, true);
   writeStr(36, 'data');
   view.setUint32(40, pcmLen, true);
-  wav.set(decodedBytes, 44);
-  return { bytes: wav, mime: 'audio/wav' };
+  wav.set(pcmBytes, 44);
+  return wav;
+}
+
+function pcmBase64ToWavBytes(base64Data, mimeType = '') {
+  const decodedBytes = fastBase64ToBytes(base64Data);
+  const extracted = extractPcmFromAudioBytes(decodedBytes, mimeType);
+  if (!extracted) {
+    return { bytes: decodedBytes, mime: mimeType || 'audio/wav', pcm: null, sampleRate: 24000 };
+  }
+  const lower = String(mimeType || '').toLowerCase();
+  if (lower.includes('wav')) {
+    return { bytes: decodedBytes, mime: mimeType || 'audio/wav', pcm: extracted.pcm, sampleRate: extracted.sampleRate };
+  }
+  const wav = buildWavFromPcmBytes(extracted.pcm, extracted.sampleRate);
+  return { bytes: wav, mime: 'audio/wav', pcm: extracted.pcm, sampleRate: extracted.sampleRate };
 }
 
 async function callGeminiTtsEdge(text, apiKey) {
@@ -595,25 +628,31 @@ async function callGeminiTtsEdge(text, apiKey) {
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(45000),
+        signal: AbortSignal.timeout(30000),
         body: JSON.stringify({
           contents: [{ parts: [{ text: cleanText }] }],
           generationConfig: { responseModalities: ['AUDIO'] }
         })
       });
-      if (res.status === 429) throw new Error('Gemini TTS 429 quota/rate limit');
+      if (res.status === 429) {
+        const err429 = new Error('Gemini TTS 429 quota/rate limit');
+        err429.isQuota = true;
+        throw err429;
+      }
       if (!res.ok) throw new Error(`${model} HTTP ${res.status}`);
       const json = await res.json();
       const part = json?.candidates?.[0]?.content?.parts?.[0];
       if (part?.inlineData?.data) {
-        const { bytes, mime } = pcmBase64ToWavBytes(part.inlineData.data, part.inlineData.mimeType || '');
+        const { bytes, mime, pcm, sampleRate } = pcmBase64ToWavBytes(part.inlineData.data, part.inlineData.mimeType || '');
         const wavBase64 = bytesToBase64(bytes);
         return {
           wavBase64,
           mime,
           sizeBytes: bytes.length,
           dataUrl: `data:${mime};base64,${wavBase64}`,
-          model
+          model,
+          pcm,
+          sampleRate
         };
       }
     } catch (e) {
@@ -624,14 +663,40 @@ async function callGeminiTtsEdge(text, apiKey) {
   throw lastErr || new Error('All Gemini TTS models failed');
 }
 
-function trimTtsSpeechText(text, maxChars = 3200) {
+function trimTtsSpeechText(text, maxChars = 4000) {
   let clean = String(text || '').trim();
   if (clean.length > maxChars) {
     const cutSlice = clean.slice(0, maxChars);
-    const lastBoundary = Math.max(cutSlice.lastIndexOf('।'), cutSlice.lastIndexOf('. '), cutSlice.lastIndexOf('\n'));
-    clean = (lastBoundary > Math.floor(maxChars * 0.6) ? cutSlice.slice(0, lastBoundary + 1) : cutSlice).trim();
+    const lastBoundary = Math.max(
+      cutSlice.lastIndexOf('।'),
+      cutSlice.lastIndexOf('. '),
+      cutSlice.lastIndexOf('? '),
+      cutSlice.lastIndexOf('! '),
+      cutSlice.lastIndexOf('\n')
+    );
+    const fallbackSpace = cutSlice.lastIndexOf(' ');
+    const splitAt = lastBoundary > Math.floor(maxChars * 0.6)
+      ? lastBoundary + 1
+      : (fallbackSpace > Math.floor(maxChars * 0.75) ? fallbackSpace + 1 : maxChars);
+    clean = cutSlice.slice(0, splitAt).trim();
   }
   return clean;
+}
+
+function splitTtsSpeechChunks(text, chunkChars = 4000, maxChunks = 3) {
+  const chunks = [];
+  let remaining = String(text || '').trim();
+  while (remaining.length > 0 && chunks.length < maxChunks) {
+    if (remaining.length <= chunkChars) {
+      chunks.push(remaining);
+      break;
+    }
+    const piece = trimTtsSpeechText(remaining, chunkChars);
+    if (!piece) break;
+    chunks.push(piece);
+    remaining = remaining.slice(piece.length).trim();
+  }
+  return chunks;
 }
 
 async function callRenderAudioWorker(text, env, bitrateKbps = 16) {
@@ -645,7 +710,7 @@ async function callRenderAudioWorker(text, env, bitrateKbps = 16) {
       'Content-Type': 'application/json',
       'x-render-secret': secret
     },
-    signal: AbortSignal.timeout(95000),
+    signal: AbortSignal.timeout(45000),
     body: JSON.stringify({ text, bitrateKbps })
   });
   const data = await res.json().catch(() => ({}));
@@ -780,13 +845,13 @@ async function synthesizeAndCacheAudioEdge({ env, articleId, lang, clipType = 'f
     }
   }
 
-  const trimmedSpeech = trimTtsSpeechText(speechText, 3200);
-  if (!trimmedSpeech) throw new Error('No readable text for TTS');
+  const speechChunks = splitTtsSpeechChunks(speechText, 4000, 3);
+  if (speechChunks.length === 0) throw new Error('No readable text for TTS');
 
   let audioPayload = null;
-  if (env?.RENDER_AUDIO_URL && env?.RENDER_AUDIO_SECRET) {
+  if (speechChunks.length === 1 && env?.RENDER_AUDIO_URL && env?.RENDER_AUDIO_SECRET) {
     try {
-      audioPayload = await callRenderAudioWorker(trimmedSpeech, env, 16);
+      audioPayload = await callRenderAudioWorker(speechChunks[0], env, 16);
     } catch (renderErr) {
       if (renderErr?.isQuota) throw renderErr;
     }
@@ -799,15 +864,80 @@ async function synthesizeAndCacheAudioEdge({ env, articleId, lang, clipType = 'f
       e.isQuota = true;
       throw e;
     }
-    const edgeAudio = await callGeminiTtsEdge(trimmedSpeech, ttsKey);
-    audioPayload = {
-      audioBase64: edgeAudio.wavBase64,
-      mime: edgeAudio.mime,
-      sizeBytes: edgeAudio.sizeBytes,
-      model: edgeAudio.model,
-      dataUrl: edgeAudio.dataUrl,
-      compressedByRender: false
-    };
+    if (speechChunks.length === 1) {
+      const edgeAudio = await callGeminiTtsEdge(speechChunks[0], ttsKey);
+      audioPayload = {
+        audioBase64: edgeAudio.wavBase64,
+        mime: edgeAudio.mime,
+        sizeBytes: edgeAudio.sizeBytes,
+        model: edgeAudio.model,
+        dataUrl: edgeAudio.dataUrl,
+        compressedByRender: false
+      };
+    } else {
+      const chunkResults = await Promise.all(
+        speechChunks.map(async (chunkText, idx) => {
+          if (idx > 0) {
+            await new Promise((r) => setTimeout(r, idx * 600));
+          }
+          try {
+            return await callGeminiTtsEdge(chunkText, ttsKey);
+          } catch (err) {
+            if (err?.isQuota || String(err?.message || '').includes('429')) {
+              await new Promise((r) => setTimeout(r, 1500));
+              try {
+                return await callGeminiTtsEdge(chunkText, ttsKey);
+              } catch (retryErr) {
+                return { error: retryErr };
+              }
+            }
+            return { error: err };
+          }
+        })
+      );
+
+      if (!chunkResults[0] || chunkResults[0].error) {
+        throw chunkResults[0]?.error || new Error('Gemini TTS synthesis failed');
+      }
+
+      const validContiguous = [];
+      for (const item of chunkResults) {
+        if (!item || item.error) break;
+        validContiguous.push(item);
+      }
+
+      const allHavePcm = validContiguous.every((c) => c.pcm && c.pcm.length > 0);
+      if (validContiguous.length > 1 && allHavePcm) {
+        const sampleRate = validContiguous[0].sampleRate || 24000;
+        const totalPcmLen = validContiguous.reduce((sum, c) => sum + c.pcm.length, 0);
+        const mergedPcm = new Uint8Array(totalPcmLen);
+        let offset = 0;
+        for (const c of validContiguous) {
+          mergedPcm.set(c.pcm, offset);
+          offset += c.pcm.length;
+        }
+        const wavBytes = buildWavFromPcmBytes(mergedPcm, sampleRate);
+        const wavBase64 = bytesToBase64(wavBytes);
+        audioPayload = {
+          audioBase64: wavBase64,
+          mime: 'audio/wav',
+          sizeBytes: wavBytes.length,
+          model: `${validContiguous[0].model} (${validContiguous.length}x4k)`,
+          dataUrl: `data:audio/wav;base64,${wavBase64}`,
+          compressedByRender: false
+        };
+      } else {
+        const first = validContiguous[0];
+        audioPayload = {
+          audioBase64: first.wavBase64,
+          mime: first.mime,
+          sizeBytes: first.sizeBytes,
+          model: first.model,
+          dataUrl: first.dataUrl,
+          compressedByRender: false
+        };
+      }
+    }
   }
 
   let finalAudioUrl = audioPayload.dataUrl || `data:${audioPayload.mime};base64,${audioPayload.audioBase64}`;
@@ -947,6 +1077,8 @@ async function handleApiRequest(request, env) {
         ));
       }
 
+      const hasUpcomingScheduled = articles.some(a => a.status === 'scheduled');
+
       if (!(isStaff && scope === 'all')) {
         articles = articles.filter(a => {
           if (a.status === 'published' || !a.status) return true;
@@ -985,7 +1117,11 @@ async function handleApiRequest(request, env) {
       }
 
       return jsonResponse(articles, 200, {
-        'Cache-Control': (isStaff || scope === 'all') ? 'private, no-store' : 'public, max-age=0, s-maxage=60, stale-while-revalidate=300',
+        'Cache-Control': (isStaff || scope === 'all' || dueScheduled.length > 0)
+          ? 'private, no-store'
+          : (hasUpcomingScheduled
+            ? 'public, max-age=0, s-maxage=10, must-revalidate'
+            : 'public, max-age=0, s-maxage=60, stale-while-revalidate=300'),
         'Vary': 'Authorization'
       });
     }
