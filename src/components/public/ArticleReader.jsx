@@ -20,6 +20,22 @@ const WhatsAppIcon = ({ size = 16, color = 'currentColor' }) => (
   </svg>
 );
 
+const ShareOutBoxIcon = ({ size = 16, color = 'currentColor' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path
+      d="M16 7.5V6a2.5 2.5 0 0 0-2.5-2.5H6A2.5 2.5 0 0 0 3.5 6v12A2.5 2.5 0 0 0 6 20.5h7.5A2.5 2.5 0 0 0 16 18v-1.5"
+      stroke={color}
+      strokeWidth="2.1"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M7.5 17c1.4-4.2 4.8-6.4 9.7-6.5V7.8l4.8 4.2-4.8 4.2v-2.7c-3.8 0-6.8 1.2-9.7 3.5z"
+      fill={color}
+    />
+  </svg>
+);
+
 export default function ArticleReader({ article, articles = [], onBack, onSelectArticle, currentLanguage = 'en', onShowToast, onOpenGrievance }) {
   const [displayArticle, setDisplayArticle] = useState(article);
   const [isTranslating, setIsTranslating] = useState(false);
@@ -538,10 +554,19 @@ export default function ArticleReader({ article, articles = [], onBack, onSelect
           <button
             onClick={handleShareClick}
             className="btn btn-outline"
-            style={{ padding: '0.35rem 0.65rem', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem', cursor: 'pointer' }}
+            style={{
+              padding: '0.35rem 0.7rem',
+              fontSize: '0.8rem',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.35rem',
+              cursor: 'pointer',
+              borderColor: 'rgba(197, 34, 31, 0.35)',
+              color: 'var(--text-main)'
+            }}
             title={t('share', currentLanguage)}
           >
-            <Share2 size={14} /> <span className="hide-on-mobile">{t('share', currentLanguage)}</span>
+            <ShareOutBoxIcon size={15} color="var(--accent-crimson)" /> <span className="hide-on-mobile">{t('share', currentLanguage)}</span>
           </button>
 
           <button
@@ -1747,10 +1772,12 @@ export default function ArticleReader({ article, articles = [], onBack, onSelect
               alignItems: 'center',
               gap: '0.45rem',
               fontWeight: '700',
-              cursor: 'pointer'
+              cursor: 'pointer',
+              borderColor: 'rgba(197, 34, 31, 0.35)',
+              color: 'var(--text-main)'
             }}
           >
-            <Share2 size={15} /> {t('share', currentLanguage)}
+            <ShareOutBoxIcon size={16} color="var(--accent-crimson)" /> {t('share', currentLanguage)}
           </button>
           <button
             type="button"
@@ -1818,7 +1845,7 @@ export default function ArticleReader({ article, articles = [], onBack, onSelect
             <div className="sheet-drag-handle"></div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
               <h3 style={{ fontSize: '1.1rem', fontWeight: '800', display: 'flex', alignItems: 'center', gap: '0.5rem', margin: 0 }}>
-                <Share2 size={18} color="var(--accent-crimson)" /> {t('share', currentLanguage)}
+                <ShareOutBoxIcon size={19} color="var(--accent-crimson)" /> {t('share', currentLanguage)}
               </h3>
               <button 
                 onClick={() => setIsShareModalOpen(false)}
