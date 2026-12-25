@@ -723,10 +723,14 @@ function splitTtsSpeechChunks(text, chunkChars = 4000, maxChunks = 3) {
   return chunks;
 }
 
-async function callRenderAudioWorker(text, env, bitrateKbps = 16) {
+async function callRenderAudioWorker(textOrPayload, env, bitrateKbps = 16, timeoutMs = 45000) {
   const baseUrl = String(env?.RENDER_AUDIO_URL || '').trim().replace(/\/+$/, '');
   const secret = String(env?.RENDER_AUDIO_SECRET || '').trim();
   if (!baseUrl || !secret) return null;
+
+  const requestBody = typeof textOrPayload === 'string'
+    ? { text: textOrPayload, bitrateKbps }
+    : { ...textOrPayload, bitrateKbps };
 
   const res = await fetch(`${baseUrl}/compress-tts`, {
     method: 'POST',
@@ -734,8 +738,8 @@ async function callRenderAudioWorker(text, env, bitrateKbps = 16) {
       'Content-Type': 'application/json',
       'x-render-secret': secret
     },
-    signal: AbortSignal.timeout(45000),
-    body: JSON.stringify({ text, bitrateKbps })
+    signal: AbortSignal.timeout(timeoutMs),
+    body: JSON.stringify(requestBody)
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data?.success || !data?.audioBase64) {
@@ -941,16 +945,36 @@ async function synthesizeAndCacheAudioEdge({ env, articleId, lang, clipType = 'f
           mergedPcm.set(c.pcm, offset);
           offset += c.pcm.length;
         }
-        const wavBytes = buildWavFromPcmBytes(mergedPcm, sampleRate);
-        const wavBase64 = bytesToBase64(wavBytes);
-        audioPayload = {
-          audioBase64: wavBase64,
-          mime: 'audio/wav',
-          sizeBytes: wavBytes.length,
-          model: `${validContiguous[0].model} (${validContiguous.length}x4k)`,
-          dataUrl: `data:audio/wav;base64,${wavBase64}`,
-          compressedByRender: false
-        };
+        if (env?.RENDER_AUDIO_URL && env?.RENDER_AUDIO_SECRET && mergedPcm.length <= 18 * 1024 * 1024) {
+          try {
+            const compressed = await callRenderAudioWorker(
+              { audioBase64: bytesToBase64(mergedPcm), mimeType: `audio/l16;rate=${sampleRate}` },
+              env,
+              16,
+              25000
+            );
+            if (compressed?.audioBase64) {
+              audioPayload = {
+                ...compressed,
+                model: `${validContiguous[0].model}+render-opus (${validContiguous.length}x4k)`
+              };
+            }
+          } catch (_compressErr) {
+            // Fall back to WAV below if Render worker is sleeping or busy
+          }
+        }
+        if (!audioPayload) {
+          const wavBytes = buildWavFromPcmBytes(mergedPcm, sampleRate);
+          const wavBase64 = bytesToBase64(wavBytes);
+          audioPayload = {
+            audioBase64: wavBase64,
+            mime: 'audio/wav',
+            sizeBytes: wavBytes.length,
+            model: `${validContiguous[0].model} (${validContiguous.length}x4k)`,
+            dataUrl: `data:audio/wav;base64,${wavBase64}`,
+            compressedByRender: false
+          };
+        }
       } else {
         const first = validContiguous[0];
         audioPayload = {
@@ -2688,12 +2712,21 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
         "SELECT COUNT(*) as c, COALESCE(SUM(size_bytes), 0) as b FROM audio_cache WHERE cache_key NOT LIKE '%::%'"
       ).first().catch(() => ({ c: 0, b: 0 }));
 
-      const hiRaw = await readShardStats(hiShard.audioDb);
-      const enRaw = (enShard.audioDb === hiShard.audioDb) ? { c: 0, b: 0 } : await readShardStats(enShard.audioDb);
+      await Promise.all([
+        ensureAudioCacheTable(hiShard.audioDb),
+        enShard.audioDb !== hiShard.audioDb ? ensureAudioCacheTable(enShard.audioDb) : Promise.resolve()
+      ]);
+      const [hiRaw, enRaw, trRaw] = await Promise.all([
+        readShardStats(hiShard.audioDb),
+        (enShard.audioDb === hiShard.audioDb) ? Promise.resolve({ c: 0, b: 0 }) : readShardStats(enShard.audioDb),
+        db.prepare("SELECT COUNT(*) as c FROM translations WHERE status = 'done'").first().catch(() => ({ c: 0 }))
+      ]);
 
       const hiMb = Number((Number(hiRaw?.b || 0) / (1024 * 1024)).toFixed(2));
       const enMb = Number((Number(enRaw?.b || 0) / (1024 * 1024)).toFixed(2));
       const totalAudioMb = Number((hiMb + enMb).toFixed(2));
+      const cachedClipsTotal = Number(hiRaw?.c || 0) + Number(enRaw?.c || 0);
+      const cachedTranslationsTotal = Number(trRaw?.c || 0);
       const sharedAudioMb = (!hiShard.dedicated ? hiMb : 0) + (!enShard.dedicated && enShard.audioDb !== hiShard.audioDb ? enMb : 0);
       const d1UsedMb = Number((0.25 + sharedAudioMb).toFixed(2));
       const d1Percent = Number(Math.min(100, (d1UsedMb / 500) * 100).toFixed(2));
@@ -2704,7 +2737,7 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
         alertState: (d1Percent >= 80 || (hiShard.dedicated && hiMb >= 360) || (enShard.dedicated && enMb >= 360)) ? 'warning' : 'normal',
         renderWorkerConfigured: Boolean(env.RENDER_AUDIO_URL && env.RENDER_AUDIO_SECRET),
         audioStats: {
-          cachedClips: Number(hiRaw?.c || 0) + Number(enRaw?.c || 0),
+          cachedClips: cachedClipsTotal,
           audioMb: totalAudioMb,
           autoLruCapMb: audioLimitMb,
           shards: {
@@ -2712,9 +2745,14 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
             en: { shard: enShard.shard, dedicated: enShard.dedicated, cachedClips: Number(enRaw?.c || 0), usedMb: enMb, capMb: enShard.dedicated ? 450 : 250 }
           }
         },
+        inMemoryCaches: {
+          translationCacheCount: cachedTranslationsTotal,
+          audioCacheCount: cachedClipsTotal
+        },
         storageTiers: {
           cloudflareD1: { name: 'Cloudflare D1 SQL (Master DB)', usedMb: d1UsedMb, limitMb: 500, percent: d1Percent, status: d1Percent >= 80 ? 'warning' : 'healthy' },
-          imgbbCdn: { name: 'ImgBB Cloud Image CDN', isCloudActive: !!env.IMGBB_API_KEY, usedMb: 0, limitMb: 2048, percent: 0, status: 'healthy' }
+          imgbbCdn: { name: 'ImgBB Cloud Image CDN', isCloudActive: !!env.IMGBB_API_KEY, usedMb: 0, limitMb: 2048, percent: 0, status: 'healthy' },
+          audioStorage: { name: 'Audio Stories Storage', usedMb: totalAudioMb, limitMb: audioLimitMb || 1024 }
         }
       });
     }
