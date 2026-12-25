@@ -1,856 +1,598 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="hi">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>PublicSpark Newsroom - Developer & Security Terminal Handbook</title>
+  <meta charset="UTF-8" />
+  <title>Public Spark - Bilingual User Manual (English &amp; Hindi)</title>
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
-
-    :root {
-      --font-serif: 'Cinzel', Georgia, serif;
-      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      --font-mono: 'JetBrains Mono', Consolas, Monaco, monospace;
-      --color-black: #050505;
-      --color-paper: #ffffff;
-      --color-ink: #111827;
-      --color-muted: #4b5563;
-      --color-border: #e5e7eb;
-      --color-border-dark: #374151;
-      --color-crimson: #991b1b;
-      --color-crimson-bg: #fef2f2;
-      --color-code-bg: #f3f4f6;
-      --color-accent-blue: #1e3a8a;
-      --color-accent-bg: #eff6ff;
-    }
-
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
-
-    body {
-      font-family: var(--font-sans);
-      color: var(--color-ink);
-      background-color: var(--color-paper);
-      line-height: 1.6;
-      font-size: 11pt;
-    }
-
-    /* Print & Page Setup */
     @page {
       size: A4;
-      margin: 18mm 15mm 18mm 15mm;
+      margin: 21mm 15mm 19mm 15mm;
+      @top-left {
+        content: "PUBLIC SPARK  |  BILINGUAL USER MANUAL (EN + HI)";
+        font-family: "Segoe UI", "Nirmala UI", Arial, sans-serif;
+        font-size: 8.5pt;
+        font-weight: 700;
+        color: #6B7280;
+        letter-spacing: 0.05em;
+      }
+      @top-right {
+        content: "DOMAIN EXPANDERS";
+        font-family: "Segoe UI", Arial, sans-serif;
+        font-size: 8.5pt;
+        font-weight: 700;
+        color: #C5221F;
+        letter-spacing: 0.06em;
+      }
+      @bottom-left {
+        content: "Version 1.0  •  24 December 2026";
+        font-family: "Segoe UI", Arial, sans-serif;
+        font-size: 8.5pt;
+        color: #6B7280;
+      }
       @bottom-right {
-        content: counter(page);
-        font-family: var(--font-sans);
-        font-size: 9pt;
-        color: var(--color-muted);
+        content: "Page " counter(page) " of " counter(pages);
+        font-family: "Segoe UI", Arial, sans-serif;
+        font-size: 8.5pt;
+        font-weight: 700;
+        color: #111827;
       }
     }
 
-    @media print {
-      body {
-        background-color: #ffffff;
-        color: #000000;
-      }
-      .page-break {
-        page-break-before: always;
-      }
-      .avoid-break {
-        page-break-inside: avoid;
-      }
-      .no-print {
-        display: none !important;
-      }
+    @page :first {
+      margin: 0;
+      @top-left { content: none; }
+      @top-right { content: none; }
+      @bottom-left { content: none; }
+      @bottom-right { content: none; }
     }
 
-    .page-break {
-      page-break-before: always;
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background: #FFFFFF;
+      color: #111827;
+      font-family: "Segoe UI", "Nirmala UI", "Noto Sans Devanagari", Arial, sans-serif;
+      font-size: 10.8pt;
+      line-height: 1.58;
     }
 
-    .avoid-break {
-      page-break-inside: avoid;
-    }
-
-    /* Cover Page */
+    /* COVER PAGE (#050505) */
     .cover-page {
-      min-height: 98vh;
-      background: var(--color-black);
-      color: #ffffff;
-      padding: 60px 45px;
+      width: 210mm;
+      height: 297mm;
+      background: #050505;
+      color: #FFFFFF;
+      padding: 26mm 22mm;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
       page-break-after: always;
-      border: 3px solid #1f2937;
     }
 
-    .cover-header {
-      border-bottom: 2px solid var(--color-crimson);
-      padding-bottom: 25px;
+    .cover-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid #262626;
+      padding-bottom: 16px;
     }
 
-    .cover-kicker {
-      font-family: var(--font-mono);
-      font-size: 11pt;
-      text-transform: uppercase;
-      letter-spacing: 3px;
-      color: #9ca3af;
-      margin-bottom: 12px;
-    }
+    .cover-logo-wrap { display: flex; align-items: center; gap: 14px; }
+    .cover-logo { height: 52px; width: auto; border-radius: 6px; object-fit: contain; }
+    .cover-brand-name { font-size: 12pt; font-weight: 800; letter-spacing: 0.12em; color: #F3F4F6; }
 
-    .cover-title {
-      font-family: var(--font-serif);
-      font-size: 28pt;
+    .cover-badge {
+      font-size: 9pt;
       font-weight: 700;
-      line-height: 1.2;
-      color: #ffffff;
-      letter-spacing: 1px;
-    }
-
-    .cover-subtitle {
-      font-family: var(--font-sans);
-      font-size: 13pt;
-      color: #d1d5db;
-      margin-top: 15px;
-      line-height: 1.5;
-    }
-
-    .cover-body {
-      margin: 40px 0;
-      background: #111827;
-      border-left: 4px solid var(--color-crimson);
-      padding: 25px;
+      letter-spacing: 0.08em;
+      color: #F87171;
+      border: 1px solid #7F1D1D;
+      background: rgba(197, 34, 31, 0.16);
+      padding: 6px 12px;
       border-radius: 4px;
     }
 
-    .cover-body h3 {
-      font-family: var(--font-mono);
-      font-size: 12pt;
-      color: #f87171;
-      margin-bottom: 10px;
-      text-transform: uppercase;
-      letter-spacing: 1px;
+    .cover-center { margin: auto 0; }
+    .cover-accent-line { width: 72px; height: 4px; background: #C5221F; margin-bottom: 18px; }
+    .cover-title { font-size: 40pt; font-weight: 900; letter-spacing: -0.02em; line-height: 1.1; margin: 0 0 12px 0; color: #FFFFFF; }
+    .cover-subtitle { font-size: 17pt; font-weight: 600; color: #E5E7EB; margin: 0 0 18px 0; }
+    .cover-desc { font-size: 11.2pt; color: #9CA3AF; max-width: 150mm; line-height: 1.65; }
+
+    .cover-meta-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
+      border-top: 1px solid #262626;
+      padding-top: 18px;
     }
 
-    .cover-body p {
-      color: #e5e7eb;
-      font-size: 10.5pt;
-      margin-bottom: 8px;
-    }
+    .cover-meta-label { font-size: 8.5pt; text-transform: uppercase; letter-spacing: 0.08em; color: #9CA3AF; margin-bottom: 4px; }
+    .cover-meta-val { font-size: 11pt; font-weight: 700; color: #FFFFFF; }
 
     .cover-footer {
-      border-top: 1px solid #374151;
-      padding-top: 25px;
+      margin-top: 18px;
+      padding-top: 12px;
+      border-top: 1px solid #1F2937;
       display: flex;
       justify-content: space-between;
-      align-items: flex-end;
-      font-family: var(--font-mono);
       font-size: 9pt;
-      color: #9ca3af;
-    }
-
-    .meta-label {
-      color: #6b7280;
-      text-transform: uppercase;
-      font-size: 8pt;
-      letter-spacing: 1px;
-    }
-
-    .meta-value {
-      color: #ffffff;
-      font-weight: 600;
-      margin-top: 2px;
-    }
-
-    /* Content Layout */
-    .container {
-      max-width: 800px;
-      margin: 0 auto;
-      padding: 20px 0;
-    }
-
-    .chapter-header {
-      margin-bottom: 25px;
-      border-bottom: 2px solid var(--color-ink);
-      padding-bottom: 12px;
-    }
-
-    .chapter-tag {
-      font-family: var(--font-mono);
-      font-size: 9pt;
-      text-transform: uppercase;
-      letter-spacing: 2px;
-      color: var(--color-crimson);
       font-weight: 700;
+      letter-spacing: 0.1em;
+      color: #9CA3AF;
     }
+
+    /* PART BANNER */
+    .part-banner {
+      background: #050505;
+      color: #FFFFFF;
+      padding: 14px 18px;
+      border-left: 6px solid #C5221F;
+      border-radius: 4px;
+      margin: 0 0 16px 0;
+      page-break-after: avoid;
+    }
+
+    .part-banner-tag { font-size: 8.5pt; font-weight: 800; letter-spacing: 0.1em; color: #F87171; text-transform: uppercase; }
+    .part-banner-title { font-size: 17pt; font-weight: 800; margin: 2px 0 0 0; }
+
+    .section-break { page-break-before: always; }
 
     h1 {
-      font-family: var(--font-serif);
-      font-size: 20pt;
-      color: var(--color-ink);
-      margin-top: 4px;
+      font-size: 18pt;
+      font-weight: 800;
+      color: #050505;
+      border-bottom: 2px solid #C5221F;
+      padding-bottom: 5px;
+      margin: 14px 0 12px 0;
+      page-break-after: avoid;
     }
 
     h2 {
-      font-family: var(--font-sans);
-      font-size: 14pt;
-      color: var(--color-ink);
-      margin: 25px 0 12px 0;
-      border-bottom: 1px solid var(--color-border);
-      padding-bottom: 6px;
+      font-size: 13pt;
+      font-weight: 800;
+      color: #111827;
+      margin: 14px 0 7px 0;
+      page-break-after: avoid;
     }
 
-    h3 {
-      font-family: var(--font-sans);
-      font-size: 11.5pt;
-      color: var(--color-crimson);
-      margin: 18px 0 8px 0;
+    p { margin: 0 0 8px 0; }
+    ul, ol { margin: 0 0 10px 0; padding-left: 20px; }
+    li { margin-bottom: 5px; }
+
+    .toc-list { list-style: none; padding: 0; margin: 8px 0 14px 0; }
+    .toc-list li {
+      padding: 6px 10px;
+      border-bottom: 1px solid #E5E7EB;
+      font-weight: 600;
+      display: flex;
+      justify-content: space-between;
+      font-size: 10.2pt;
     }
 
-    p {
-      margin-bottom: 12px;
-      color: var(--color-ink);
-    }
-
-    ul, ol {
-      margin-left: 22px;
-      margin-bottom: 15px;
-    }
-
-    li {
-      margin-bottom: 6px;
-    }
-
-    /* Code & Terminal Styling */
-    pre {
-      background: var(--color-black);
-      color: #f3f4f6;
-      font-family: var(--font-mono);
-      font-size: 9.5pt;
-      padding: 14px 18px;
+    .callout-box {
+      background: #F9FAFB;
+      border-left: 4px solid #C5221F;
+      border-top: 1px solid #E5E7EB;
+      border-right: 1px solid #E5E7EB;
+      border-bottom: 1px solid #E5E7EB;
+      padding: 10px 13px;
       border-radius: 4px;
-      overflow-x: auto;
-      margin: 10px 0 16px 0;
-      border-left: 4px solid var(--color-crimson);
-      line-height: 1.5;
+      margin: 8px 0 12px 0;
+      page-break-inside: avoid;
     }
 
-    code {
-      font-family: var(--font-mono);
-      font-size: 9.5pt;
-      background: var(--color-code-bg);
-      padding: 2px 5px;
+    .step-card {
+      background: #FFFFFF;
+      border: 1px solid #D1D5DB;
+      border-radius: 6px;
+      padding: 10px 13px;
+      margin: 8px 0 12px 0;
+      page-break-inside: avoid;
+    }
+
+    .step-row { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 6px; }
+    .step-row:last-child { margin-bottom: 0; }
+
+    .step-num {
+      display: inline-block;
+      min-width: 58px;
+      text-align: center;
+      background: #050505;
+      color: #FFFFFF;
+      font-size: 8.8pt;
+      font-weight: 700;
+      padding: 2px 6px;
       border-radius: 3px;
-      border: 1px solid var(--color-border);
-      color: #b91c1c;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    .result-line {
+      margin-top: 7px;
+      padding-top: 7px;
+      border-top: 1px dashed #D1D5DB;
+      font-size: 10pt;
+      color: #065F46;
       font-weight: 600;
     }
 
-    pre code {
-      background: transparent;
-      padding: 0;
-      border: none;
-      color: #f9fafb;
-      font-weight: 400;
+    /* REAL SCREENSHOT CONTAINERS */
+    .screen-figure {
+      margin: 8px 0 14px 0;
+      border: 1px solid #D1D5DB;
+      border-radius: 6px;
+      padding: 8px;
+      background: #F9FAFB;
+      text-align: center;
+      page-break-inside: avoid;
     }
 
-    /* Callout Boxes */
-    .callout {
-      padding: 14px 18px;
-      margin: 16px 0;
+    .screen-figure img {
+      max-width: 100%;
+      max-height: 95mm;
+      width: auto;
+      height: auto;
       border-radius: 4px;
-      border-left: 4px solid;
+      border: 1px solid #E5E7EB;
+      display: block;
+      margin: 0 auto;
     }
 
-    .callout-warning {
-      background: var(--color-crimson-bg);
-      border-color: var(--color-crimson);
-      color: #7f1d1d;
-    }
-
-    .callout-info {
-      background: var(--color-accent-bg);
-      border-color: var(--color-accent-blue);
-      color: #1e3a8a;
-    }
-
-    .callout-title {
-      font-family: var(--font-mono);
-      font-weight: 700;
-      font-size: 9.5pt;
-      text-transform: uppercase;
-      letter-spacing: 1px;
-      margin-bottom: 6px;
-    }
-
-    /* Tables */
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      margin: 18px 0;
-      font-size: 10pt;
-    }
-
-    th, td {
-      border: 1px solid var(--color-border);
-      padding: 10px 14px;
-      text-align: left;
-    }
-
-    th {
-      background: var(--color-code-bg);
-      font-family: var(--font-mono);
-      font-size: 9pt;
-      text-transform: uppercase;
-      letter-spacing: 1px;
-      color: var(--color-ink);
-    }
-
-    tr:nth-child(even) {
-      background: #fafafa;
-    }
-
-    /* Badge */
-    .badge {
-      display: inline-block;
-      font-family: var(--font-mono);
-      font-size: 8pt;
-      font-weight: 700;
-      text-transform: uppercase;
-      padding: 2px 6px;
-      border-radius: 3px;
-      letter-spacing: 0.5px;
-    }
-
-    .badge-crimson {
-      background: var(--color-crimson);
-      color: #ffffff;
-    }
-
-    .badge-neutral {
-      background: #374151;
-      color: #ffffff;
-    }
-
-    /* Step Card */
-    .step-card {
-      border: 1px solid var(--color-border);
-      border-radius: 4px;
-      padding: 16px 20px;
-      margin: 16px 0;
-      background: #ffffff;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
-    }
-
-    .step-header {
-      display: flex;
+    .screen-pair {
+      display: grid;
+      grid-template-columns: 1.45fr 0.75fr;
+      gap: 10px;
       align-items: center;
-      margin-bottom: 8px;
     }
 
-    .step-num {
-      background: var(--color-black);
-      color: #ffffff;
-      font-family: var(--font-mono);
+    .screen-pair img {
+      max-height: 78mm;
+    }
+
+    .screen-caption {
+      margin-top: 6px;
       font-size: 9pt;
       font-weight: 700;
-      padding: 3px 8px;
-      border-radius: 3px;
-      margin-right: 10px;
+      color: #4B5563;
     }
 
-    .step-title {
-      font-family: var(--font-sans);
-      font-size: 11pt;
-      font-weight: 700;
-      color: var(--color-ink);
+    .role-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin: 8px 0 12px 0;
     }
+
+    .role-card {
+      border: 1px solid #D1D5DB;
+      border-radius: 6px;
+      padding: 9px 11px;
+      background: #FAFAFA;
+      page-break-inside: avoid;
+    }
+
+    .role-card h3 { margin: 0 0 5px 0; font-size: 11pt; color: #C5221F; }
+
+    .faq-item { border-bottom: 1px solid #E5E7EB; padding: 7px 0; page-break-inside: avoid; }
+    .faq-q { font-weight: 800; color: #050505; margin-bottom: 2px; }
   </style>
 </head>
 <body>
 
-  <!-- ========================================================= -->
   <!-- COVER PAGE -->
-  <!-- ========================================================= -->
-  <div class="cover-page">
-    <div class="cover-header">
-      <div class="cover-kicker">PUBLICSPARK NEWSROOM ENGINEERING</div>
-      <h1 class="cover-title">DEVELOPER &amp; DISASTER RECOVERY TERMINAL HANDBOOK</h1>
-      <p class="cover-subtitle">Complete Operations Manual: Terminal CLI Commands, Master Passphrase Security, Cloudflare D1 Architecture &amp; Cyber Incident Recovery</p>
-    </div>
-
-    <div class="cover-body">
-      <h3>SOVEREIGN SECURITY CLEARANCE</h3>
-      <p><strong>System Owner:</strong> Boss (Harsh Mishra)</p>
-      <p><strong>Master Emergency Passphrase:</strong> <code>[STORED OFFLINE BY SYSTEM OWNER]</code></p>
-      <p><strong>Cryptographic Protection:</strong> SHA-256 Hashed with Timing-Safe Buffer Comparison</p>
-      <p><strong>Scope:</strong> Local Dev Environment, Live Cloudflare D1 Serverless, &amp; Production VPS</p>
-    </div>
-
-    <div class="cover-footer">
-      <div>
-        <div class="meta-label">DOCUMENT VERSION</div>
-        <div class="meta-value">v1.0 (Production-Ready)</div>
+  <section class="cover-page">
+    <div class="cover-top">
+      <div class="cover-logo-wrap">
+        <img src="logo.jpeg" alt="Domain Expanders Logo" class="cover-logo" />
+        <span class="cover-brand-name">DOMAIN EXPANDERS</span>
       </div>
-      <div>
-        <div class="meta-label">RELEASE DATE</div>
-        <div class="meta-value">16 November 2026</div>
+      <span class="cover-badge">OFFICIAL USER MANUAL</span>
+    </div>
+
+    <div class="cover-center">
+      <div class="cover-accent-line"></div>
+      <h1 class="cover-title">Public Spark</h1>
+      <p class="cover-subtitle">Complete User Manual (English &amp; हिंदी)</p>
+      <p class="cover-desc">
+        One complete bilingual guide with real screen previews for Public Readers, Field Reporters, Desk Editors, and Super Admin.
+        Part 1 is in simple English, followed by Part 2 in simple Hindi.
+      </p>
+    </div>
+
+    <div>
+      <div class="cover-meta-grid">
+        <div>
+          <div class="cover-meta-label">Client &amp; Product</div>
+          <div class="cover-meta-val">Public Spark</div>
+        </div>
+        <div>
+          <div class="cover-meta-label">Languages Included</div>
+          <div class="cover-meta-val">English (Part 1) + हिंदी (Part 2)</div>
+        </div>
+        <div>
+          <div class="cover-meta-label">Audience &amp; Version</div>
+          <div class="cover-meta-val">All Users • Version 1.0</div>
+        </div>
+        <div>
+          <div class="cover-meta-label">Release Date</div>
+          <div class="cover-meta-val">24 December 2026</div>
+        </div>
       </div>
-      <div>
-        <div class="meta-label">CONFIDENTIALITY</div>
-        <div class="meta-value">SYSTEM OWNER ONLY</div>
+      <div class="cover-footer">
+        <span>DOMAIN EXPANDERS</span>
+        <span>YOUR DOMAIN. YOUR EMPIRE.</span>
       </div>
     </div>
-  </div>
+  </section>
 
-  <div class="container">
-
-    <!-- ========================================================= -->
-    <!-- TABLE OF CONTENTS -->
-    <!-- ========================================================= -->
-    <div class="chapter-header">
-      <div class="chapter-tag">INDEX</div>
-      <h1>Table of Contents</h1>
+  <!-- ==================== PART 1: ENGLISH ==================== -->
+  <section>
+    <div class="part-banner">
+      <div class="part-banner-tag">Part 1 of 2</div>
+      <div class="part-banner-title">English User Manual</div>
     </div>
 
-    <ol style="line-height: 2; font-size: 11pt; margin-bottom: 30px;">
-      <li><strong>Chapter 1:</strong> Daily Development &amp; Server Operations (Site Chalu Karne Ke Liye)</li>
-      <li><strong>Chapter 2:</strong> Master Passphrase Security Architecture (Kyun aur Kaise Secure Hai)</li>
-      <li><strong>Chapter 3:</strong> Emergency Disaster Recovery CLI (Local Terminal Commands)</li>
-      <li><strong>Chapter 4:</strong> Production Cloudflare D1 Operations (Live Serverless Par Kaise Chalega)</li>
-      <li><strong>Chapter 5:</strong> Future VPS Scale Migration &amp; SSH Terminal Operations</li>
-      <li><strong>Chapter 6:</strong> 4-Layer Cyber Incident Response Protocol (Agar Site Hack Ho Jaye Tab)</li>
-      <li><strong>Chapter 7:</strong> Developer Terminal Cheat-Sheet (Quick Reference Table)</li>
-    </ol>
+    <h1>Table of Contents (English)</h1>
+    <ul class="toc-list">
+      <li><span>1. What Public Spark Is &amp; Before You Begin</span><span>Part 1</span></li>
+      <li><span>2. Getting Started &amp; Mobile vs Desktop Guide</span><span>Part 1</span></li>
+      <li><span>3. Role-Based Overview (Readers, Reporters, Editors, Admin)</span><span>Part 1</span></li>
+      <li><span>4. Every Feature &amp; Everyday Checklists</span><span>Part 1</span></li>
+      <li><span>5. Troubleshooting, FAQ &amp; Support</span><span>Part 1</span></li>
+      <li><span>भाग 2: संपूर्ण हिंदी उपयोगकर्ता पुस्तिका (Full Hindi Manual)</span><span>Part 2</span></li>
+    </ul>
 
-    <div class="page-break"></div>
+    <h2>1. What Public Spark Is</h2>
+    <p><strong>Public Spark</strong> is a digital newsroom and news portal where readers can read and listen to news in 19 languages and vote in daily polls. Newsroom staff (Reporters, Editors, and Super Admin) can write, review, and publish stories on the same site.</p>
 
-    <!-- ========================================================= -->
-    <!-- CHAPTER 1 -->
-    <!-- ========================================================= -->
-    <div class="chapter-header">
-      <div class="chapter-tag">CHAPTER 1</div>
-      <h1>Daily Development &amp; Server Operations</h1>
-    </div>
-
-    <p>PublicSpark Newsroom ek sovereign full-stack application hai jisme do primary processes chalte hain: <strong>Frontend Client (React + Vite)</strong> aur <strong>Backend Proxy Server (Node.js API)</strong>.</p>
-
-    <h2>1.1 Website Ko Local Computer Par Chalu Karna</h2>
-    <p>Apne computer par website chalane ke liye do alag-alag terminal windows ya tabs ki zaroorat hoti hai:</p>
-
-    <div class="step-card avoid-break">
-      <div class="step-header">
-        <span class="step-num">STEP 1</span>
-        <span class="step-title">Backend API Server Start Karna (Port 5000)</span>
-      </div>
-      <p>Pehle terminal window me project root folder par jakar ye command chalayein:</p>
-      <pre><code>npm run server</code></pre>
-      <p><strong>Screen par kya dikhega:</strong></p>
-      <pre><code>[Server Env] Loaded environment variables from .env
-[Analytics Engine] Seeded 25537 raw view events &amp; 75 daily stats.
-PublicSpark Newsroom Backend Proxy running at http://localhost:5000</code></pre>
-      <p>Backend API live ho chuka hai aur <code>http://localhost:5000</code> par requests accept karne ke liye ready hai.</p>
-    </div>
-
-    <div class="step-card avoid-break">
-      <div class="step-header">
-        <span class="step-num">STEP 2</span>
-        <span class="step-title">Frontend Vite Server Start Karna (Port 5173)</span>
-      </div>
-      <p>Dusre terminal window me ye command chalayein:</p>
-      <pre><code>npm run dev</code></pre>
-      <p><strong>Screen par kya dikhega:</strong></p>
-      <pre><code>VITE v8.3.0 ready in 597 ms
-
-➜  Local:   http://localhost:5173/
-➜  Network: http://192.168.x.x:5173/ (Mobile phone testing ke liye)</code></pre>
-      <p>Ab apne Chrome browser me <code>http://localhost:5173/</code> open karke website dekh sakte hain.</p>
-    </div>
-
-    <h2>1.2 Code Quality &amp; Build Verification Commands</h2>
-    <p>Jab bhi koi naya code likha jaye ya live karne se pehle test karna ho, to ye do commands verify karte hain ki koi error ya bug to nahi hai:</p>
-
-    <div class="step-card avoid-break">
-      <div class="step-header">
-        <span class="step-num">CHECK A</span>
-        <span class="step-title">OxLint Fast Code Quality Linter</span>
-      </div>
-      <pre><code>npm run lint</code></pre>
-      <p>Ye command 57+ files ko 170ms me scan karke batata hai ki syntax ya variable me koi error to nahi hai. <code>Found 0 errors</code> aana chahiye.</p>
-    </div>
-
-    <div class="step-card avoid-break">
-      <div class="step-header">
-        <span class="step-num">CHECK B</span>
-        <span class="step-title">Vite Production Build Compiler</span>
-      </div>
-      <pre><code>npm run build</code></pre>
-      <p>Ye command pure frontend ko minify karke production bundle (<code>dist/</code>) banata hai. Agar build clean pass ho gaya, to code live deploy hone ke liye 100% ready hai.</p>
-    </div>
-
-    <div class="page-break"></div>
-
-    <!-- ========================================================= -->
-    <!-- CHAPTER 2 -->
-    <!-- ========================================================= -->
-    <div class="chapter-header">
-      <div class="chapter-tag">CHAPTER 2</div>
-      <h1>Master Passphrase Security Architecture</h1>
-    </div>
-
-    <p>PublicSpark Newsroom me standard password aur Google 2FA ke upar ek <strong>Sovereign Master Passphrase</strong> banaya gaya hai. Iska purpose hai: jab sabhi passwords, phones, ya tokens fail ho jayein, tab bhi system owner bina kisi GUI access ke system ko reclaim kar sake.</p>
-
-    <h2>2.1 Passphrase Ka Nirman Aur Hardening</h2>
-    <p>Aapne jo 14-character high-entropy master passphrase choose karke offline safe note kiya hai:</p>
-    <div style="background: var(--color-black); color: #ffffff; padding: 18px 24px; border-radius: 4px; text-align: center; margin: 15px 0;">
-      <span style="font-family: var(--font-mono); font-size: 16pt; letter-spacing: 2px; color: #4ade80;">[YOUR_MASTER_PASSPHRASE]</span>
-    </div>
-
-    <div class="callout callout-info avoid-break">
-      <div class="callout-title">Kyun Ye Passphrase Super-Hard Hai?</div>
+    <h2>2. Before You Begin</h2>
+    <div class="callout-box">
       <ul>
-        <li><strong>Length:</strong> 14 characters long.</li>
-        <li><strong>Character Variety:</strong> Lowercase (<code>m, f, q, v, x</code>), Uppercase (<code>K, W</code>), Digits (<code>9, 7, 4, 2, 8</code>), Special Symbols (<code>#, @</code>).</li>
-        <li><strong>Mathematical Entropy:</strong> 85+ bits entropy. Ek modern supercomputer ko ise brute-force se guess karne me lagbhag <strong>2,400 saal</strong> lagenge.</li>
+        <li><strong>Device:</strong> Any smartphone, tablet, or computer.</li>
+        <li><strong>Internet Connection:</strong> Active internet to load stories, play audio, and save updates.</li>
+        <li><strong>Staff Sign-In Details (Team Only):</strong> Registered Email, Password, and Google Authenticator (if 2-step security is on).</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="section-break">
+    <h1>Getting Started &amp; Mobile vs Desktop</h1>
+
+    <h2>Opening the Website</h2>
+    <div class="step-card">
+      <div class="step-row"><span class="step-num">Step 1</span><span>Open your browser on phone or computer and visit Public Spark.</span></div>
+      <div class="step-row"><span class="step-num">Step 2</span><span>At the top you will see the <strong>Public Spark</strong> logo, Language button, Search button, and latest stories below.</span></div>
+      <div class="result-line">What you will see: Live news opens immediately without needing any sign-in.</div>
+    </div>
+
+    <div class="screen-figure">
+      <div class="screen-pair">
+        <img src="screens/home-desktop.png" alt="Public Spark Desktop Homepage" />
+        <img src="screens/home-mobile.png" alt="Public Spark Mobile Homepage" />
+      </div>
+      <div class="screen-caption">Figure 1: Live Homepage on Desktop (left) and Mobile Phone (right)</div>
+    </div>
+
+    <h2>Signing In (Newsroom Staff Only)</h2>
+    <div class="step-card">
+      <div class="step-row"><span class="step-num">Step 1</span><span>Click <strong>Staff Login</strong> from the menu or footer.</span></div>
+      <div class="step-row"><span class="step-num">Step 2</span><span>Enter your <strong>Email</strong> and <strong>Password</strong>, then click <strong>Sign In</strong>.</span></div>
+      <div class="step-row"><span class="step-num">Step 3</span><span>If 2-step verification is active, enter the 6-digit code from Google Authenticator and click <strong>Verify &amp; Enter Workspace</strong>.</span></div>
+      <div class="result-line">What you will see: Your Reporter, Editor, or Admin workspace opens on screen.</div>
+    </div>
+
+    <div class="screen-figure">
+      <img src="screens/staff-login.png" alt="Staff Login Screen" style="max-height:66mm;" />
+      <div class="screen-caption">Figure 2: Staff Sign-In Screen (Email &amp; Password)</div>
+    </div>
+  </section>
+
+  <section class="section-break">
+    <h1>Mobile vs Desktop &amp; User Roles</h1>
+
+    <div class="callout-box">
+      <p><strong>Mobile View:</strong> Top bar shows a 3-line menu on the left, logo in the center, and Language + Search on the right. Night/Day mode is inside the 3-line menu. Admin panel uses a top dropdown menu instead of a left sidebar.</p>
+      <p style="margin-bottom:0;"><strong>Desktop View:</strong> Top bar shows all categories, Search, Language selector, and Day/Night toggle. Admin panel shows a fixed left sidebar.</p>
+    </div>
+
+    <h2>Role-Based Overview</h2>
+    <div class="role-grid">
+      <div class="role-card"><h3>Public Readers</h3><p>Read news, listen to audio, switch 19 languages, save stories, like/share, vote in Daily Poll, and send tips or grievances without login.</p></div>
+      <div class="role-card"><h3>Field Reporter</h3><p>Write stories, upload up to 10 photos, pick a cover image, save drafts, and submit for review (edits own drafts/pending stories only).</p></div>
+      <div class="role-card"><h3>Desk Editor</h3><p>Review pending stories from reporters, edit content, and publish stories live to the website.</p></div>
+      <div class="role-card"><h3>Super Admin / Owner</h3><p>Full control over Live News, Media Library, Daily Poll, Categories, Fonts, Color Themes, Ads, Staff Approval, Grievances, and Backups.</p></div>
+    </div>
+
+    <h2>Every Feature Explained</h2>
+    <div class="callout-box">
+      <ul>
+        <li><strong>Reading, Gallery &amp; Audio:</strong> Open any story, swipe/click arrows for multiple photos, press <strong>Listen / Audio</strong> to hear the news, and use <strong>Like</strong>, <strong>Bookmark</strong>, or <strong>Share</strong>.</li>
+        <li><strong>19 Languages &amp; Night Mode:</strong> Switch languages from the top <strong>Language</strong> button; switch Day/Night mode via Moon/Sun icon.</li>
+        <li><strong>Search &amp; Saved Stories:</strong> Click <strong>Search</strong> to find stories; save favorites to <strong>Saved Stories</strong>.</li>
+        <li><strong>Daily Reader Poll:</strong> Click any choice in the sidebar poll box to vote and view live percentages.</li>
+        <li><strong>Confidential Tip &amp; Grievance:</strong> Use footer <strong>Send Tip</strong> for confidential news tips, or <strong>IT Rules</strong> to submit a formal grievance and receive a tracking ID (GRV-...).</li>
+        <li><strong>Staff Registration &amp; Password Reset:</strong> Use <strong>Apply for Staff Access</strong> (8+ char password, Date of Birth, email OTP) to apply, or <strong>Forgot Password?</strong> to reset via email OTP.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="section-break">
+    <h1>Everyday Tasks &amp; Admin Controls (English)</h1>
+
+    <h2>Task A: Publish a Story</h2>
+    <div class="step-card">
+      <div class="step-row"><span class="step-num">Step 1</span><span>Sign in as Reporter, Editor, or Admin and open the story editor.</span></div>
+      <div class="step-row"><span class="step-num">Step 2</span><span>Enter Headline, Summary, Category, Story text, and upload up to 10 photos (choose one Cover Photo).</span></div>
+      <div class="step-row"><span class="step-num">Step 3</span><span>Click <strong>Submit for Review</strong> (Reporter) or <strong>Publish</strong> (Editor/Admin).</span></div>
+      <div class="result-line">What you will see: Published stories appear immediately on the homepage and category shelves.</div>
+    </div>
+
+    <h2>Task B: Run Daily Poll &amp; Refresh Live Votes</h2>
+    <div class="step-card">
+      <div class="step-row"><span class="step-num">Step 1</span><span>Open <strong>Daily Reader Poll</strong> in Admin, edit the question and options, and turn on <strong>Live on Site</strong>.</span></div>
+      <div class="step-row"><span class="step-num">Step 2</span><span>Click <strong>Save &amp; Publish</strong> to show it on the homepage, and click <strong>Refresh Results</strong> anytime to load latest vote counts.</span></div>
+    </div>
+
+    <div class="screen-figure">
+      <img src="screens/admin-poll.jpg" alt="Daily Reader Poll Manager" style="max-height:68mm;" />
+      <div class="screen-caption">Figure 3: Admin Daily Reader Poll Manager &amp; Live Preview</div>
+    </div>
+
+    <h2>Task C: Place a Sponsor Ad or Configure AdSense</h2>
+    <div class="step-card">
+      <div class="step-row"><span class="step-num">Step 1</span><span>Open <strong>Ad Slot Placements</strong>, turn ON a slot (such as Header), and choose <strong>Direct Sponsor</strong> or <strong>Google AdSense</strong>.</span></div>
+      <div class="step-row"><span class="step-num">Step 2</span><span>Set Start/End Date &amp; Time, Brand Name, Click Link / WhatsApp, upload banner, and click <strong>Save &amp; Apply Changes</strong>.</span></div>
+      <div class="result-line">What you will see: Banner goes live on schedule and Views/Clicks appear in Active Campaigns Desk.</div>
+    </div>
+
+    <div class="screen-figure">
+      <img src="screens/admin-ads.png" alt="Ad Slot Placements & Active Campaigns Desk" style="max-height:68mm;" />
+      <div class="screen-caption">Figure 4: Admin Ad Slot Placements &amp; Active Campaigns Desk</div>
+    </div>
+  </section>
+
+  <section class="section-break">
+    <h1>Troubleshooting, FAQ &amp; Support (English)</h1>
+
+    <div class="callout-box">
+      <ul>
+        <li><strong>New update or ad not visible:</strong> Refresh your browser (Ctrl + Shift + R) and check Start Date &amp; Time.</li>
+        <li><strong>"Unauthorized" alert:</strong> Sessions expire after 30 minutes of inactivity; sign in again via <strong>Staff Login</strong>.</li>
+        <li><strong>Account locked after 5 wrong passwords:</strong> Wait 15 minutes or use <strong>Forgot Password?</strong> with email OTP.</li>
+        <li><strong>"Newsroom Loading Recovery" screen:</strong> Click <strong>Refresh Newsroom</strong> or <strong>Reset Cache &amp; Reload</strong>.</li>
       </ul>
     </div>
 
-    <h2>2.2 Cryptographic Hash Storage (Zero-Plaintext Rule)</h2>
-    <p>Security best practices ke mutabiq, ye plain passphrase codebase me plain-text format me store nahi kiya jata. Iska <strong>SHA-256 One-Way Hash</strong> derive kiya gaya hai:</p>
-    <pre><code>MASTER_PASSPHRASE_HASH=652c396ac75da2038108462202dbf5c83977b55f0d4526356b64001ef343c57d</code></pre>
+    <h2>Frequently Asked Questions</h2>
+    <div class="faq-item"><div class="faq-q">1. Do readers need an account?</div><div>No. All news, audio, and polls are free without login.</div></div>
+    <div class="faq-item"><div class="faq-q">2. How many photos can be added to a story?</div><div>Up to 10 photos per story.</div></div>
+    <div class="faq-item"><div class="faq-q">3. Can staff work from a mobile phone?</div><div>Yes, Reporter, Editor, and Admin panels work on mobile and desktop.</div></div>
+    <div class="faq-item"><div class="faq-q">4. When can newly registered staff sign in?</div><div>After email OTP verification and Super Admin approval in Team &amp; Permissions.</div></div>
+    <div class="faq-item"><div class="faq-q">5. What happens when a Sponsor ad expires?</div><div>It stops automatically and switches to Google AdSense if configured.</div></div>
+    <div class="faq-item"><div class="faq-q">6. Minimum password length?</div><div>8 characters for new registrations and password resets.</div></div>
 
-    <p>Ye hash <code>.env</code> file aur <code>server/services/staffAuthService.js</code> me safe rehta hai. Jab Aap terminal me passphrase enter karte hain:</p>
-    <ol>
-      <li>Node.js Aapke input ka SHA-256 hash banata hai.</li>
-      <li>Dono hashes ko <code>crypto.timingSafeEqual()</code> se compare kiya jata hai.</li>
-      <li>Timing-safe comparison se hackers CPU processing time measure karke passphrase guess nahi kar sakte.</li>
-    </ol>
+    <h2>Help and Support</h2>
+    <div class="callout-box">
+      <p><strong>Editorial &amp; Support Email:</strong> publicspark.in@gmail.com</p>
+      <p style="margin-bottom:0;"><strong>Grievance Redressal (IT Rules 2021):</strong> Click <strong>IT Rules</strong> in the website footer. | <strong>Partner:</strong> Domain Expanders (https://domainexpanders.in)</p>
+    </div>
+  </section>
 
-    <div class="page-break"></div>
-
-    <!-- ========================================================= -->
-    <!-- CHAPTER 3 -->
-    <!-- ========================================================= -->
-    <div class="chapter-header">
-      <div class="chapter-tag">CHAPTER 3</div>
-      <h1>Emergency Disaster Recovery CLI (Local Terminal)</h1>
+  <!-- ==================== PART 2: HINDI ==================== -->
+  <section class="section-break">
+    <div class="part-banner">
+      <div class="part-banner-tag">भाग 2 / Part 2 of 2</div>
+      <div class="part-banner-title">हिंदी उपयोगकर्ता पुस्तिका (Hindi User Manual)</div>
     </div>
 
-    <p>CLI tool ka path hai <code>server/cli/emergency-lockdown.js</code>, jise Aap direct <code>npm run lockdown</code> command se chala sakte hain.</p>
+    <h1>1. पब्लिक स्पार्क क्या है और शुरू करने से पहले</h1>
+    <p><strong>पब्लिक स्पार्क (Public Spark)</strong> एक डिजिटल समाचार पोर्टल और न्यूज़रूम है, जहाँ पाठक 19 भाषाओं में ताज़ा खबरें पढ़ और सुन सकते हैं तथा दैनिक पोल में वोट कर सकते हैं। न्यूज़रूम की टीम (रिपोर्टर, एडिटर और सुपर एडमिन) इसी वेबसाइट से खबरें लिख, जांच और प्रकाशित कर सकती है।</p>
 
-    <div class="callout callout-warning avoid-break">
-      <div class="callout-title">Important Windows / PowerShell Rule</div>
-      <p>Chunki Aapke passphrase me <code>#</code> aur <code>@</code> symbols hain, Windows PowerShell inhein command delimiter samajh sakta hai agar quotes na lagayein. Isliye terminal me hamesha <strong>double quotes</strong> lagakar chalayein: <code>"<passphrase>"</code>.</p>
+    <div class="callout-box">
+      <ul>
+        <li><strong>उपकरण:</strong> कोई भी स्मार्टफोन, टैबलेट या कंप्यूटर।</li>
+        <li><strong>इंटरनेट:</strong> खबरें पढ़ने, ऑडियो सुनने और बदलाव सेव करने के लिए चालू इंटरनेट।</li>
+        <li><strong>स्टाफ लॉगिन (केवल टीम के लिए):</strong> रजिस्टर्ड ईमेल, पासवर्ड और Google Authenticator ऐप (यदि 2-स्टेप सुरक्षा चालू है)।</li>
+      </ul>
     </div>
 
-    <h2>3.1 Commands Ki Poori List</h2>
+    <h1>2. वेबसाइट खोलना और साइन इन करना</h1>
+    <div class="step-card">
+      <div class="step-row"><span class="step-num">चरण 1</span><span>अपने फोन या कंप्यूटर में ब्राउज़र खोलकर Public Spark वेबसाइट खोलें।</span></div>
+      <div class="step-row"><span class="step-num">चरण 2</span><span>ऊपर <strong>Public Spark</strong> लोगो, भाषा बटन, खोज आइकन और नीचे ताज़ा खबरों के कार्ड दिखेंगे।</span></div>
+      <div class="result-line">परिणाम: बिना किसी लॉगिन के मुख्य पेज तुरंत खुल जाएगा।</div>
+    </div>
 
-    <div class="step-card avoid-break">
-      <div class="step-header">
-        <span class="step-num">COMMAND 1</span>
-        <span class="step-title">System &amp; Account Status Check Karna</span>
+    <div class="screen-figure">
+      <div class="screen-pair">
+        <img src="screens/home-desktop.png" alt="पब्लिक स्पार्क डेस्कटॉप होमपेज" />
+        <img src="screens/home-mobile.png" alt="पब्लिक स्पार्क मोबाइल होमपेज" />
       </div>
-      <pre><code>npm run lockdown "<passphrase>" status</code></pre>
-      <p><strong>Kya karega:</strong> Poore system ka live audit print karega: Global lockdown active hai ya nahi, Super Admin ka 2FA ON hai ya OFF, aur sabhi 6 staff members ki summary.</p>
+      <div class="screen-caption">चित्र 1: डेस्कटॉप (बाएं) और मोबाइल फोन (दाएं) पर लाइव होमपेज</div>
+    </div>
+  </section>
+
+  <section class="section-break">
+    <h1>3. स्टाफ साइन इन, मोबाइल गाइड और भूमिकाएं</h1>
+
+    <div class="step-card">
+      <div class="step-row"><span class="step-num">चरण 1</span><span>मेनू या फुटर में <strong>Staff Login</strong> बटन पर क्लिक करें।</span></div>
+      <div class="step-row"><span class="step-num">चरण 2</span><span><strong>Email</strong> और <strong>Password</strong> भरकर <strong>Sign In</strong> दबाएं।</span></div>
+      <div class="step-row"><span class="step-num">चरण 3</span><span>यदि 2-स्टेप सुरक्षा चालू है, तो Google Authenticator का 6 अंकों का कोड डालकर <strong>Verify &amp; Enter Workspace</strong> दबाएं।</span></div>
+      <div class="result-line">परिणाम: आपका रिपोर्टर, एडिटर या एडमिन कार्यक्षेत्र खुल जाएगा।</div>
     </div>
 
-    <div class="step-card avoid-break">
-      <div class="step-header">
-        <span class="step-num">COMMAND 2</span>
-        <span class="step-title">Super Admin Ka 2FA Wipe Karna (Phone Gum Hone Par)</span>
+    <div class="callout-box">
+      <p><strong>मोबाइल फोन:</strong> ऊपर बाईं ओर 3-लाइन मेनू, बीच में लोगो और दाईं ओर भाषा व खोज बटन दिखता है। डे/नाइट मोड 3-लाइन मेनू के अंदर मिलता है। एडमिन पैनल में ऊपर ड्रॉपडाउन मेनू मिलता है।</p>
+      <p style="margin-bottom:0;"><strong>कंप्यूटर / लैपटॉप:</strong> ऊपर सभी श्रेणियां, खोज बॉक्स, भाषा बटन और डे/नाइट आइकन सीधे दिखते हैं। एडमिन में बाईं ओर पूरा साइडबार दिखता है।</p>
+    </div>
+
+    <div class="role-grid">
+      <div class="role-card"><h3>पाठक (Readers)</h3><p>बिना लॉगिन खबरें पढ़ना, ऑडियो सुनना, 19 भाषाओं में देखना, सेव, लाइक/शेयर, पोल वोट और गुप्त सूचना या शिकायत भेजना।</p></div>
+      <div class="role-card"><h3>फील्ड रिपोर्टर</h3><p>खबर लिखना, 10 फोटो अपलोड करना, कवर फोटो चुनना, ड्राफ्ट सेव करना और एडिटर के पास समीक्षा के लिए भेजना।</p></div>
+      <div class="role-card"><h3>डेस्क एडिटर</h3><p>रिपोर्टर की पेंडिंग खबरों की जांच करना, सुधार करना और लाइव वेबसाइट पर प्रकाशित करना।</p></div>
+      <div class="role-card"><h3>सुपर एडमिन</h3><p>पूरी साइट का नियंत्रण: खबरें, मीडिया, पोल, श्रेणियां, फ़ॉन्ट, रंग थीम, विज्ञापन, स्टाफ मंजूरी, शिकायतें और बैकअप।</p></div>
+    </div>
+  </section>
+
+  <section class="section-break">
+    <h1>4. हर फीचर और रोज़मर्रा के काम (हिंदी)</h1>
+
+    <div class="callout-box">
+      <ul>
+        <li><strong>खबर पढ़ना, गैलरी और ऑडियो:</strong> किसी भी खबर पर क्लिक करें, स्वाइप/एरो से सभी फोटो देखें, सुनने के लिए <strong>Listen / Audio</strong> दबाएं और <strong>Like / Share</strong> करें।</li>
+        <li><strong>19 भाषाएं और नाइट मोड:</strong> ऊपर <strong>Language</strong> बटन से भाषा बदलें और Moon/Sun आइकन से नाइट मोड चालू करें।</li>
+        <li><strong>दैनिक पाठक पोल:</strong> होमपेज साइडबार में अपने विकल्प पर क्लिक करके वोट दें और लाइव प्रतिशत देखें।</li>
+        <li><strong>गुप्त सूचना और शिकायत:</strong> फुटर में <strong>गुप्त सूचना / खबर भेजें (Send Tip)</strong> या <strong>शिकायत निवारण अधिकारी (IT Rules)</strong> का उपयोग करें (ट्रैकिंग नंबर GRV-... मिलेगा)।</li>
+        <li><strong>नया स्टाफ और पासवर्ड रीसेट:</strong> <strong>Apply for Staff Access</strong> (8+ अक्षर पासवर्ड, जन्मतिथि, ईमेल OTP) से आवेदन करें, या <strong>Forgot Password?</strong> से रीसेट करें।</li>
+      </ul>
+    </div>
+
+    <h2>मुख्य काम (आसान चेकलिस्ट)</h2>
+    <div class="step-card">
+      <div class="step-row"><span class="step-num">खबर</span><span>साइन इन करें -> <strong>Live News Control</strong> या रिपोर्टर डेस्क में शीर्षक, श्रेणी, विवरण व 10 तक फोटो जोड़ें -> <strong>Submit / Publish</strong> दबाएं।</span></div>
+      <div class="step-row"><span class="step-num">पोल</span><span><strong>Daily Reader Poll</strong> में सवाल/विकल्प लिखें -> <strong>Live on Site (सक्रिय)</strong> और <strong>Save &amp; Publish (सेव करें)</strong> दबाएं -> लाइव वोट देखने के लिए <strong>Refresh Results</strong> दबाएं।</span></div>
+      <div class="step-row"><span class="step-num">विज्ञापन</span><span><strong>Ad Slot Placements</strong> में स्लॉट चालू कर <strong>Direct Sponsor</strong> या <strong>AdSense</strong> चुनें, समय व बैनर डालकर <strong>Save &amp; Apply Changes</strong> दबाएं।</span></div>
+      <div class="step-row"><span class="step-num">स्टाफ</span><span><strong>Team &amp; Permissions</strong> -> <strong>Pending</strong> टैब में जाकर नए आवेदक को <strong>Approve</strong> करें।</span></div>
+    </div>
+
+    <div class="screen-figure">
+      <div class="screen-pair" style="grid-template-columns: 1fr 1fr;">
+        <img src="screens/admin-poll.jpg" alt="दैनिक पाठक पोल मैनेजर" />
+        <img src="screens/admin-ads.png" alt="विज्ञापन स्लॉट और कैंपेन डेस्क" />
       </div>
-      <pre><code>npm run lockdown "<passphrase>" reset-2fa</code></pre>
-      <p><strong>Kya karega:</strong> Agar Aapka phone kharab ho gaya, Google Authenticator app delete ho gaya, ya codes reject ho rahe hain, to ye command Super Admin ke 2FA secret aur recovery codes ko purge kar dega. Agli baar Aap direct password se login karke naya phone QR scan kar sakenge.</p>
+      <div class="screen-caption">चित्र 2: एडमिन में दैनिक पाठक पोल (बाएं) और विज्ञापन कैंपेन डेस्क (दाएं)</div>
+    </div>
+  </section>
+
+  <section class="section-break">
+    <h1>5. समस्या समाधान, FAQ और सहायता (हिंदी)</h1>
+
+    <div class="callout-box">
+      <ul>
+        <li><strong>नया बदलाव या विज्ञापन न दिखे:</strong> ब्राउज़र रिफ्रेश करें (Ctrl + Shift + R) और विज्ञापन का Start Date &amp; Time जांचें।</li>
+        <li><strong>"Unauthorized" संदेश आए:</strong> 30 मिनट तक काम न करने पर सत्र अपने आप लॉगआउट हो जाता है; दोबारा <strong>Staff Login</strong> से साइन इन करें।</li>
+        <li><strong>5 गलत पासवर्ड पर लॉक:</strong> 15 मिनट प्रतीक्षा करें या <strong>Forgot Password?</strong> से ईमेल OTP द्वारा नया पासवर्ड बनाएं।</li>
+        <li><strong>रिकवरी स्क्रीन दिखे:</strong> <strong>Refresh Newsroom</strong> या <strong>Reset Cache &amp; Reload</strong> पर क्लिक करें।</li>
+      </ul>
     </div>
 
-    <div class="step-card avoid-break">
-      <div class="step-header">
-        <span class="step-num">COMMAND 3</span>
-        <span class="step-title">Super Admin Password Restore Karna (Admin@2026)</span>
-      </div>
-      <pre><code>npm run lockdown "<passphrase>" reset-password</code></pre>
-      <p><strong>Kya karega:</strong> Super Admin ka password wapas default secure password <code>Admin@2026</code> par reset kar dega aur account ko <code>active</code> status me le aayega.</p>
+    <h2>अक्सर पूछे जाने वाले सवाल (FAQ)</h2>
+    <div class="faq-item"><div class="faq-q">1. क्या पाठकों को खबर पढ़ने के लिए अकाउंट बनाना ज़रूरी है?</div><div>नहीं। सभी खबरें, ऑडियो और पोल बिना लॉगिन के निःशुल्क हैं।</div></div>
+    <div class="faq-item"><div class="faq-q">2. एक खबर में कितनी फोटो अपलोड कर सकते हैं?</div><div>एक साथ अधिकतम 10 फोटो अपलोड कर सकते हैं और किसी एक को कवर फोटो चुन सकते हैं।</div></div>
+    <div class="faq-item"><div class="faq-q">3. क्या मोबाइल से भी रिपोर्टर और एडमिन का काम हो सकता है?</div><div>हाँ, पूरा न्यूज़रूम पैनल मोबाइल और कंप्यूटर दोनों के अनुकूल है।</div></div>
+    <div class="faq-item"><div class="faq-q">4. नया स्टाफ कब लॉगिन कर सकता है?</div><div>ईमेल OTP सत्यापन और सुपर एडमिन द्वारा <strong>Approve</strong> करने के बाद।</div></div>
+    <div class="faq-item"><div class="faq-q">5. स्पॉन्सर विज्ञापन का समय खत्म होने पर क्या होता है?</div><div>वह स्वतः बंद हो जाता है और Google AdSense सेट होने पर AdSense दिखने लगता है।</div></div>
+    <div class="faq-item"><div class="faq-q">6. पासवर्ड कम से कम कितने अक्षरों का होना चाहिए?</div><div>नए खाते और पासवर्ड रीसेट के लिए कम से कम 8 अक्षर।</div></div>
+
+    <h2>सहायता और संपर्क (Help &amp; Support)</h2>
+    <div class="callout-box">
+      <p><strong>आधिकारिक ईमेल:</strong> publicspark.in@gmail.com</p>
+      <p style="margin-bottom:0;"><strong>शिकायत निवारण (IT Rules 2021):</strong> वेबसाइट फुटर में <strong>शिकायत निवारण अधिकारी (IT Rules)</strong> | <strong>पार्टनर:</strong> Domain Expanders (https://domainexpanders.in)</p>
     </div>
-
-    <div class="step-card avoid-break">
-      <div class="step-header">
-        <span class="step-num">COMMAND 4</span>
-        <span class="step-title">Dunia Ke Sabhi Logins Ko 0ms Me Kill Karna</span>
-      </div>
-      <pre><code>npm run lockdown "<passphrase>" revoke-sessions</code></pre>
-      <p><strong>Kya karega:</strong> Server clock par revocation cutoff time stamp laga deta hai. Kisi bhi hacker, staff member, ya device par chal raha active session token instantly dead ho jayega.</p>
-    </div>
-
-    <div class="step-card avoid-break">
-      <div class="step-header">
-        <span class="step-num">COMMAND 5</span>
-        <span class="step-title">Complete Emergency Lockdown (All Actions in One)</span>
-      </div>
-      <pre><code>npm run lockdown "<passphrase>" emergency-all</code></pre>
-      <p><strong>Kya karega:</strong> Full disaster recovery! Ek sath 3 kaam karega: Sabhi active sessions kill karega + password reset karega + 2FA wipe karega.</p>
-    </div>
-
-    <div class="step-card avoid-break">
-      <div class="step-header">
-        <span class="step-num">COMMAND 6</span>
-        <span class="step-title">Interactive Number Menu Chalana</span>
-      </div>
-      <pre><code>npm run lockdown "<passphrase>"</code></pre>
-      <p><strong>Kya karega:</strong> Terminal par 1 se 7 tak ka interactive menu aayega. Aapko bas number (e.g., <code>1</code> ya <code>5</code>) type karke Enter dabana hoga.</p>
-    </div>
-
-    <div class="page-break"></div>
-
-    <!-- ========================================================= -->
-    <!-- CHAPTER 4 -->
-    <!-- ========================================================= -->
-    <div class="chapter-header">
-      <div class="chapter-tag">CHAPTER 4</div>
-      <h1>Production Cloudflare D1 Serverless Operations</h1>
-    </div>
-
-    <p>Aapne decide kiya hai ki pehle website ko <strong>Cloudflare Pages (Frontend)</strong> aur <strong>Cloudflare D1 (Database)</strong> par live karenge. Cloudflare serverless platform hai, isliye isme physical Linux black screen terminal nahi hota. Is par control ke 2 tareeqe hote hain:</p>
-
-    <h2>4.1 Tareeqa A: Apne Laptop Ke Terminal Se (Wrangler CLI)</h2>
-    <p>Aapko Cloudflare par login karne ki zaroorat nahi hoti. Terminal Aapke apne laptop me hi khulega aur Cloudflare ke live cloud database me changes karega:</p>
-
-    <div class="step-card avoid-break">
-      <div class="step-header">
-        <span class="step-num">STEP 1</span>
-        <span class="step-title">Live D1 Database Par 2FA Reset Query Chalana</span>
-      </div>
-      <pre><code>npx wrangler d1 execute publicspark-db --remote --command="UPDATE newsroom_staff SET two_factor_enabled = 0, two_factor_secret = NULL WHERE email = 'admin@publicspark.in';"</code></pre>
-    </div>
-
-    <div class="step-card avoid-break">
-      <div class="step-header">
-        <span class="step-num">STEP 2</span>
-        <span class="step-title">Live D1 Database Par Sabhi Active Logins Kill Karna</span>
-      </div>
-      <pre><code>npx wrangler d1 execute publicspark-db --remote --command="UPDATE newsroom_staff SET tokens_invalidated_before = strftime('%s', 'now') * 1000;"</code></pre>
-    </div>
-
-    <h2>4.2 Tareeqa B: Mobile Phone Ya Chrome Browser Se (Web Console)</h2>
-    <p>Agar Aapke paas laptop nahi hai aur Aap safar me hain, to apne mobile phone se Cloudflare console me jakar 1 minute me rescue kar sakte hain:</p>
-
-    <ol>
-      <li>Apne phone ke Chrome browser me kholiye: <strong>https://dash.cloudflare.com</strong></li>
-      <li>Left side menu me <strong>Storage &amp; Databases</strong> par click karke <strong>D1</strong> select kijiye.</li>
-      <li>Apne database <strong>publicspark-db</strong> par tap kijiye.</li>
-      <li>Upar <strong>"Console"</strong> tab par click kijiye (ye ek type box hota hai).</li>
-      <li>Neeche diya gaya SQL paste karke <strong>"Execute"</strong> button daba dijiye:</li>
-    </ol>
-
-    <pre><code>-- CLOUDFLARE D1 EMERGENCY RESTORE SCRIPT
-UPDATE newsroom_staff 
-SET two_factor_enabled = 0, 
-    two_factor_secret = NULL, 
-    two_factor_recovery_codes = '[]',
-    tokens_invalidated_before = strftime('%s', 'now') * 1000,
-    status = 'active'
-WHERE email = 'admin@publicspark.in';</code></pre>
-
-    <p>Execute hote hi live website par 2FA deactivate ho jayega aur sabhi active hacker sessions kill ho jayenge.</p>
-
-    <div class="page-break"></div>
-
-    <!-- ========================================================= -->
-    <!-- CHAPTER 5 -->
-    <!-- ========================================================= -->
-    <div class="chapter-header">
-      <div class="chapter-tag">CHAPTER 5</div>
-      <h1>VPS Scale Migration &amp; SSH Terminal Operations</h1>
-    </div>
-
-    <p>Jab PublicSpark ka readership traffic lakhon me pahunch jayega aur Aap backend ko Cloudflare se dedicated <strong>VPS (Hostinger, Hetzner, AWS)</strong> par transfer karenge, tab Aapko traditional Linux terminal access milta hai.</p>
-
-    <h2>5.1 VPS Par Terminal Access (SSH)</h2>
-    <p>Apne Windows computer ke PowerShell se live VPS terminal me login karne ka command:</p>
-    <pre><code>ssh root@your-vps-ip-address</code></pre>
-
-    <p>Password dalte hi Aap live Linux server ke black screen terminal me pahunch jayenge.</p>
-
-    <h2>5.2 Live VPS Par Emergency Lockdown Chalana</h2>
-    <p>Live server par project folder me jakar wahi same command chalega jo local me chalta hai:</p>
-    <pre><code>cd /var/www/publicspark
-npm run lockdown "<passphrase>" emergency-all</code></pre>
-
-    <p>Ye command chalte hi live VPS par server clock ke sath matching sessions kill ho jayenge aur super admin direct access me restore ho jayega.</p>
-
-    <h2>5.3 Live VPS Server Process Management (PM2)</h2>
-    <p>VPS par backend server ko 24/7 bina ruke chalane ke liye <code>pm2</code> use kiya jata hai:</p>
-    <table>
-      <thead>
-        <tr>
-          <th>Task</th>
-          <th>Terminal Command</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td>Server ko 24/7 background me start karna</td>
-          <td><code>pm2 start server/server.js --name "publicspark-api"</code></td>
-        </tr>
-        <tr>
-          <td>Server ka live status dekhna</td>
-          <td><code>pm2 status</code></td>
-        </tr>
-        <tr>
-          <td>Live server ke logs / traffic dekhna</td>
-          <td><code>pm2 logs publicspark-api</code></td>
-        </tr>
-        <tr>
-          <td>Server ko restart karna</td>
-          <td><code>pm2 restart publicspark-api</code></td>
-        </tr>
-      </tbody>
-    </table>
-
-    <div class="page-break"></div>
-
-    <!-- ========================================================= -->
-    <!-- CHAPTER 6 -->
-    <!-- ========================================================= -->
-    <div class="chapter-header">
-      <div class="chapter-tag">CHAPTER 6</div>
-      <h1>4-Layer Cyber Incident Response Protocol</h1>
-    </div>
-
-    <p>Agar kabhi suspicious activity dikhe ya lage ki kisi ne password guess kar liya hai, to ghabrane ki zaroorat nahi hai. System ko recapture karne ka step-by-step protocol ye hai:</p>
-
-    <div class="step-card avoid-break">
-      <div class="step-header">
-        <span class="step-num">LAYER 1</span>
-        <span class="step-title">Attacker Ko Bahar Phekna (0 Seconds Me)</span>
-      </div>
-      <p>Terminal me ye command chalayein (ya Cloudflare Console se execute karein):</p>
-      <pre><code>npm run lockdown "<passphrase>" emergency-all</code></pre>
-      <p><strong>Nateeja:</strong> Attacker ka session instantly expire ho gaya, wo site se bahar nikal gaya, aur uska 2FA device unbind ho gaya.</p>
-    </div>
-
-    <div class="step-card avoid-break">
-      <div class="step-header">
-        <span class="step-num">LAYER 2</span>
-        <span class="step-title">Cloudflare Under Attack Mode Active Karna</span>
-      </div>
-      <p>Cloudflare Dashboard me jakar <strong>"Under Attack Mode"</strong> ka toggle ON kar dijiye. Isse koi bhi bot, automated script, ya DDoS flooding tool site ko touch nahi kar payega.</p>
-    </div>
-
-    <div class="step-card avoid-break">
-      <div class="step-header">
-        <span class="step-num">LAYER 3</span>
-        <span class="step-title">Pura Clean Data 1-Click Me Restore Karna</span>
-      </div>
-      <p>Hamare Task 19 Auto-Backup Desk se download kiye gaye latest clean backup zip se database files (<code>articles.json</code>, <code>settings.json</code>) restore kar lijiye. Ek bhi article ya image lost nahi hogi.</p>
-    </div>
-
-    <div class="step-card avoid-break">
-      <div class="step-header">
-        <span class="step-num">LAYER 4</span>
-        <span class="step-title">Fresh 2FA Pairing &amp; Strong Password</span>
-      </div>
-      <p>Newsroom Staff Desk me login karke apna personal phone dobara fresh QR code se scan kijiye aur naya password set kar lijiye.</p>
-    </div>
-
-    <div class="page-break"></div>
-
-    <!-- ========================================================= -->
-    <!-- CHAPTER 7 -->
-    <!-- ========================================================= -->
-    <div class="chapter-header">
-      <div class="chapter-tag">CHAPTER 7</div>
-      <h1>Developer Terminal Cheat-Sheet</h1>
-    </div>
-
-    <p>Aapke rozana reference aur yaad rakhne ke liye sabhi commands ka master table:</p>
-
-    <table class="avoid-break">
-      <thead>
-        <tr>
-          <th>Category</th>
-          <th>Goal / Action</th>
-          <th>Exact Terminal Command</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td><strong>Development</strong></td>
-          <td>Backend API Server Start (Port 5000)</td>
-          <td><code>npm run server</code></td>
-        </tr>
-        <tr>
-          <td><strong>Development</strong></td>
-          <td>Frontend Vite Server Start (Port 5173)</td>
-          <td><code>npm run dev</code></td>
-        </tr>
-        <tr>
-          <td><strong>Quality Check</strong></td>
-          <td>Fast Linter Test (0 errors verify)</td>
-          <td><code>npm run lint</code></td>
-        </tr>
-        <tr>
-          <td><strong>Quality Check</strong></td>
-          <td>Production Compilation Build Test</td>
-          <td><code>npm run build</code></td>
-        </tr>
-        <tr>
-          <td><strong>Security CLI</strong></td>
-          <td>Security Status &amp; Accounts Audit</td>
-          <td><code>npm run lockdown "<passphrase>" status</code></td>
-        </tr>
-        <tr>
-          <td><strong>Security CLI</strong></td>
-          <td>Emergency 2FA Wipe / Reset</td>
-          <td><code>npm run lockdown "<passphrase>" reset-2fa</code></td>
-        </tr>
-        <tr>
-          <td><strong>Security CLI</strong></td>
-          <td>Emergency Password Restore (Admin@2026)</td>
-          <td><code>npm run lockdown "<passphrase>" reset-password</code></td>
-        </tr>
-        <tr>
-          <td><strong>Security CLI</strong></td>
-          <td>Kill All Logins Globally (0ms)</td>
-          <td><code>npm run lockdown "<passphrase>" revoke-sessions</code></td>
-        </tr>
-        <tr>
-          <td><strong>Security CLI</strong></td>
-          <td>Complete Emergency Lockdown (All-in-one)</td>
-          <td><code>npm run lockdown "<passphrase>" emergency-all</code></td>
-        </tr>
-        <tr>
-          <td><strong>Security CLI</strong></td>
-          <td>Export Cloudflare D1 SQL Script</td>
-          <td><code>npm run lockdown "<passphrase>" sql-export</code></td>
-        </tr>
-        <tr>
-          <td><strong>Security CLI</strong></td>
-          <td>Interactive Menu (Numbered 1-7)</td>
-          <td><code>npm run lockdown "<passphrase>"</code></td>
-        </tr>
-        <tr>
-          <td><strong>Live Cloudflare</strong></td>
-          <td>Live D1 Database 2FA Reset</td>
-          <td><code>npx wrangler d1 execute publicspark-db --remote --command="..."</code></td>
-        </tr>
-        <tr>
-          <td><strong>Live VPS</strong></td>
-          <td>VPS SSH Login</td>
-          <td><code>ssh root@your-vps-ip</code></td>
-        </tr>
-      </tbody>
-    </table>
-
-    <div style="margin-top: 40px; padding: 20px; border: 1px solid var(--color-border); border-radius: 4px; background: #fafafa; text-align: center;" class="avoid-break">
-      <p style="font-family: var(--font-serif); font-size: 13pt; color: var(--color-ink); margin-bottom: 4px;">PUBLICSPARK SOVEREIGN MEDIA ARCHITECTURE</p>
-      <p style="font-family: var(--font-mono); font-size: 9pt; color: var(--color-muted);">Designed and Engineered natively with Zero Paid Dependencies &bull; Verified November 2026</p>
-    </div>
-
-  </div>
+  </section>
 
 </body>
 </html>
-

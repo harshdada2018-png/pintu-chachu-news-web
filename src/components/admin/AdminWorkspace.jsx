@@ -273,6 +273,7 @@ function StoryEditorModal({ article, categories, onClose, onSave, onOpenRevision
         alert('Please enter a valid scheduled date and time.');
         return;
       }
+      finalScheduledTime = new Date(schedMs).toISOString();
     }
 
     const selectedCat = categories.find(c => c.name.toLowerCase() === formData.category.toLowerCase());

@@ -920,12 +920,38 @@ async function handleApiRequest(request, env) {
         });
       }
 
+      const parseScheduleMs = (dtStr) => {
+        if (!dtStr) return NaN;
+        const s = String(dtStr).trim();
+        if (/Z$|[+-]\d{2}:?\d{2}$/i.test(s)) return new Date(s).getTime();
+        return new Date(`${s}+05:30`).getTime();
+      };
+
+      const now = Date.now();
+      const dueScheduled = [];
+      articles = articles.map(a => {
+        if (a.status === 'scheduled' && a.scheduledPublishTime) {
+          const schedMs = parseScheduleMs(a.scheduledPublishTime);
+          if (!isNaN(schedMs) && schedMs <= now) {
+            const promoted = { ...a, status: 'published', published_at: a.scheduledPublishTime, updatedAt: new Date(now).toISOString() };
+            dueScheduled.push(promoted);
+            return promoted;
+          }
+        }
+        return a;
+      });
+      if (dueScheduled.length > 0) {
+        await Promise.all(dueScheduled.map(p =>
+          db.prepare('UPDATE articles SET status = ?, data_json = ?, updatedAt = ? WHERE id = ?')
+            .bind('published', JSON.stringify(p), p.updatedAt, String(p.id)).run().catch(() => {})
+        ));
+      }
+
       if (!(isStaff && scope === 'all')) {
-        const now = Date.now();
         articles = articles.filter(a => {
           if (a.status === 'published' || !a.status) return true;
           if (a.status === 'scheduled' && a.scheduledPublishTime) {
-            return new Date(a.scheduledPublishTime).getTime() <= now;
+            return parseScheduleMs(a.scheduledPublishTime) <= now;
           }
           return false;
         });
@@ -2886,8 +2912,12 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
         const row = await db.prepare('SELECT data_json, status FROM articles WHERE id = ? OR slug = ?').bind(artId, artId).first();
         if (!row) return jsonResponse({ success: false, error: 'Article not found' }, 404);
         const art = JSON.parse(row.data_json);
+        const schedStr = String(art.scheduledPublishTime || '').trim();
+        const schedMs = schedStr
+          ? (/Z$|[+-]\d{2}:?\d{2}$/i.test(schedStr) ? new Date(schedStr).getTime() : new Date(`${schedStr}+05:30`).getTime())
+          : NaN;
         const isPublished = art.status === 'published' || !art.status ||
-          (art.status === 'scheduled' && art.scheduledPublishTime && new Date(art.scheduledPublishTime).getTime() <= Date.now());
+          (art.status === 'scheduled' && !isNaN(schedMs) && schedMs <= Date.now());
         if (!isPublished && !isStaff) {
           return jsonResponse({ success: false, error: 'Article not found' }, 404);
         }
