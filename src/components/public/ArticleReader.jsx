@@ -409,39 +409,10 @@ export default function ArticleReader({ article, articles = [], onBack, onSelect
     methodology: 'Cross-verified against official government notifications, on-record institutional briefings, and press agency dispatches in accordance with Press Council of India standards.'
   };
 
-  // Task 25 Subtopic B: Official Sources & Gazette Citations Model
-  const defaultInstitutionalSources = [
-    {
-      id: 'src-default-1',
-      title: activeArticle?.category === 'Science & Environment'
-        ? 'Indian Space Research Organisation (ISRO) Official Launch Dispatch'
-        : activeArticle?.category === 'Business'
-          ? 'Reserve Bank of India (RBI) Official Notification'
-          : 'The Gazette of India: Official Government Gazette Notification',
-      url: activeArticle?.category === 'Science & Environment'
-        ? 'https://www.isro.gov.in'
-        : activeArticle?.category === 'Business'
-          ? 'https://www.rbi.org.in'
-          : 'https://egazette.gov.in',
-      type: 'Government Gazette / Official Record',
-      publisher: 'Government of India',
-      accessed_at: activeArticle?.published_at || 'At Publication',
-      document_ref: 'REF-IN-2026-GAZ'
-    },
-    {
-      id: 'src-default-2',
-      title: 'Press Information Bureau (PIB) New Delhi - Official Press Communiqué',
-      url: 'https://pib.gov.in',
-      type: 'Official Press Release',
-      publisher: 'Press Information Bureau (PIB), New Delhi',
-      accessed_at: activeArticle?.published_at || 'At Publication',
-      document_ref: 'PIB-COMM-DEL-8941'
-    }
-  ];
-
-  const resolvedSources = (Array.isArray(activeArticle?.sources) && activeArticle.sources.length > 0)
-    ? activeArticle.sources
-    : defaultInstitutionalSources;
+  // Official Sources & Gazette Citations (only shown when actually added to the story)
+  const resolvedSources = Array.isArray(activeArticle?.sources)
+    ? activeArticle.sources.filter(Boolean)
+    : [];
 
   // Task 26: In-Article Smart Related Stories ("Ye Bhi Padhein")
   const midArticleStory = getMidArticleStory(activeArticle, articles);
@@ -1380,7 +1351,8 @@ export default function ArticleReader({ article, articles = [], onBack, onSelect
         </div>
       )}
 
-      {/* Task 25 Subtopic B: Official Sources & Government Gazette Citations Box */}
+      {/* Official Sources & Government Gazette Citations Box (only rendered when sources exist) */}
+      {resolvedSources.length > 0 && (
       <section 
         id="article-official-sources" 
         className="story-sources-box"
@@ -1503,6 +1475,7 @@ export default function ArticleReader({ article, articles = [], onBack, onSelect
           ))}
         </div>
       </section>
+      )}
 
       {/* Task 26 Subtopic B: In-Article Smart Related Stories - End of Article Grid */}
       {endArticleStories && endArticleStories.length > 0 && (
@@ -2151,19 +2124,21 @@ export default function ArticleReader({ article, articles = [], onBack, onSelect
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.65rem', marginTop: '1.25rem', borderTop: '1px solid var(--border-light)', paddingTop: '0.85rem', flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowFactCheckDossier(false);
-                  const el = document.getElementById('article-official-sources');
-                  if (el) el.scrollIntoView({ behavior: 'smooth' });
-                }}
-                className="btn btn-outline"
-                style={{ padding: '0.55rem 1rem', fontSize: '0.82rem', fontWeight: '700', minHeight: '44px', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
-              >
-                <FileText size={15} />
-                <span>स्रोत व संदर्भ देखें (View Citations)</span>
-              </button>
+              {resolvedSources.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowFactCheckDossier(false);
+                    const el = document.getElementById('article-official-sources');
+                    if (el) el.scrollIntoView({ behavior: 'smooth' });
+                  }}
+                  className="btn btn-outline"
+                  style={{ padding: '0.55rem 1rem', fontSize: '0.82rem', fontWeight: '700', minHeight: '44px', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
+                >
+                  <FileText size={15} />
+                  <span>स्रोत व संदर्भ देखें (View Citations)</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setShowFactCheckDossier(false)}
