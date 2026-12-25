@@ -834,10 +834,27 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const STAFF_VIEWS = ['reporter', 'editor', 'admin', 'developer'];
+  const canRoleAccessView = (role, view) => {
+    if (!STAFF_VIEWS.includes(view)) return true;
+    if (role === 'developer') return true;
+    if (role === 'admin') return ['admin', 'editor', 'reporter'].includes(view);
+    if (role === 'editor') return view === 'editor';
+    if (role === 'reporter') return view === 'reporter';
+    return false;
+  };
+
   const handleNavigate = (view) => {
     // Route guard for staff views: Prompt login modal if unauthenticated
-    if (['reporter', 'editor', 'admin'].includes(view) && !getSessionToken()) {
+    if (STAFF_VIEWS.includes(view) && !getSessionToken()) {
       setIsStaffLoginOpen(true);
+      return;
+    }
+    if (STAFF_VIEWS.includes(view) && !canRoleAccessView(currentRole, view)) {
+      setToastMessage('Access restricted for your role.');
+      setIsToastOpen(true);
+      const fallbackView = currentRole === 'visitor' ? 'home' : currentRole;
+      setActiveView(fallbackView);
       return;
     }
 
@@ -855,7 +872,7 @@ export default function App() {
   };
 
   const handleRoleChange = (role) => {
-    if (['reporter', 'editor', 'admin'].includes(role) && !getSessionToken()) {
+    if (STAFF_VIEWS.includes(role) && !getSessionToken()) {
       setIsStaffLoginOpen(true);
       return;
     }
@@ -894,6 +911,17 @@ export default function App() {
         }
       }
       setSelectedArticle(null);
+      if (STAFF_VIEWS.includes(route.view)) {
+        if (!getSessionToken()) {
+          setIsStaffLoginOpen(true);
+          setActiveView('home');
+          return;
+        }
+        if (!canRoleAccessView(currentRole, route.view)) {
+          setActiveView(currentRole === 'visitor' ? 'home' : currentRole);
+          return;
+        }
+      }
       setActiveView(route.view);
       if (route.view === 'home') {
         document.title = 'PUBLIC SPARK - Breaking News & Live Updates';
@@ -902,7 +930,7 @@ export default function App() {
 
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [baseArticles]);
+  }, [baseArticles, currentRole]);
 
   // Synchronize deep-link route once base articles load from server (or offline store)
   useEffect(() => {

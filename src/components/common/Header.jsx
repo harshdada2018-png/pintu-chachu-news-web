@@ -306,35 +306,70 @@ export default function Header({
                   border: '1px solid rgba(185, 28, 28, 0.25)'
                 }}
               >
-                <button
-                  type="button"
-                  onClick={() => onNavigate(currentRole === 'developer' ? 'developer' : currentRole)}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.35rem',
-                    padding: '0.1rem 0.25rem',
-                    borderRadius: '4px',
-                    font: 'inherit'
-                  }}
-                  title={`Open ${currentRole.toUpperCase()} Newsroom Workspace Desk`}
-                >
-                  <ShieldCheck size={13} color="var(--accent-crimson)" />
-                  <span style={{ fontWeight: '800', color: 'var(--accent-crimson)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                    {currentRole}
-                  </span>
-                  {staffName && (
-                    <span style={{ color: 'var(--text-subtle)', fontSize: '0.72rem' }}>
-                      ({staffName})
+                {(currentRole === 'admin' || currentRole === 'developer') ? (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                    <ShieldCheck size={13} color="var(--accent-crimson)" />
+                    {[
+                      ...(currentRole === 'developer' ? [{ view: 'developer', label: 'Dev' }] : []),
+                      { view: 'admin', label: 'Admin' },
+                      { view: 'editor', label: 'Editor' },
+                      { view: 'reporter', label: 'Reporter' }
+                    ].map((desk) => {
+                      const isActive = activeView === desk.view;
+                      return (
+                        <button
+                          key={desk.view}
+                          type="button"
+                          onClick={() => onNavigate(desk.view)}
+                          style={{
+                            minHeight: '32px',
+                            padding: '0.2rem 0.5rem',
+                            borderRadius: '4px',
+                            border: isActive ? '1px solid var(--accent-crimson)' : '1px solid transparent',
+                            background: isActive ? 'var(--accent-crimson)' : 'transparent',
+                            color: isActive ? '#ffffff' : 'var(--accent-crimson)',
+                            fontWeight: 700,
+                            fontSize: '0.72rem',
+                            cursor: 'pointer'
+                          }}
+                          title={`Open ${desk.label} Desk`}
+                        >
+                          {desk.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate(currentRole)}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.35rem',
+                      padding: '0.1rem 0.25rem',
+                      borderRadius: '4px',
+                      font: 'inherit'
+                    }}
+                    title={`Open ${currentRole.toUpperCase()} Newsroom Workspace Desk`}
+                  >
+                    <ShieldCheck size={13} color="var(--accent-crimson)" />
+                    <span style={{ fontWeight: '800', color: 'var(--accent-crimson)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                      {currentRole}
                     </span>
-                  )}
-                  <span style={{ fontSize: '0.7rem', color: 'var(--accent-crimson)', fontWeight: '800', marginLeft: '2px' }}>
-                    Desk ↗
-                  </span>
-                </button>
+                    {staffName && (
+                      <span style={{ color: 'var(--text-subtle)', fontSize: '0.72rem' }}>
+                        ({staffName})
+                      </span>
+                    )}
+                    <span style={{ fontSize: '0.7rem', color: 'var(--accent-crimson)', fontWeight: '800', marginLeft: '2px' }}>
+                      Desk ↗
+                    </span>
+                  </button>
+                )}
 
                 <div style={{ width: '1px', height: '14px', backgroundColor: 'var(--border-medium)', opacity: 0.5 }} />
 
@@ -751,14 +786,42 @@ export default function Header({
                       </button>
                     )}
                     {(currentRole === 'admin' || currentRole === 'developer') && (
-                      <button
-                        type="button"
-                        onClick={() => { onNavigate('admin'); setIsMobileMenuOpen(false); }}
-                        className="btn btn-primary"
-                        style={{ minHeight: '44px', justifyContent: 'flex-start', padding: '0.55rem 0.85rem', fontSize: '0.85rem' }}
-                      >
-                        <Settings size={15} /> {t('newsroomMgmt', currentLanguage)}
-                      </button>
+                      <>
+                        {currentRole === 'developer' && (
+                          <button
+                            type="button"
+                            onClick={() => { onNavigate('developer'); setIsMobileMenuOpen(false); }}
+                            className={`btn ${activeView === 'developer' ? 'btn-primary' : 'btn-outline'}`}
+                            style={{ minHeight: '44px', justifyContent: 'flex-start', padding: '0.55rem 0.85rem', fontSize: '0.85rem' }}
+                          >
+                            <ShieldCheck size={15} /> Developer Desk
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => { onNavigate('admin'); setIsMobileMenuOpen(false); }}
+                          className={`btn ${activeView === 'admin' ? 'btn-primary' : 'btn-outline'}`}
+                          style={{ minHeight: '44px', justifyContent: 'flex-start', padding: '0.55rem 0.85rem', fontSize: '0.85rem' }}
+                        >
+                          <Settings size={15} /> {t('newsroomMgmt', currentLanguage)}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => { onNavigate('editor'); setIsMobileMenuOpen(false); }}
+                          className={`btn ${activeView === 'editor' ? 'btn-primary' : 'btn-outline'}`}
+                          style={{ minHeight: '44px', justifyContent: 'flex-start', padding: '0.55rem 0.85rem', fontSize: '0.85rem' }}
+                        >
+                          <CheckCircle size={15} /> {t('editorDesk', currentLanguage)}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => { onNavigate('reporter'); setIsMobileMenuOpen(false); }}
+                          className={`btn ${activeView === 'reporter' ? 'btn-primary' : 'btn-outline'}`}
+                          style={{ minHeight: '44px', justifyContent: 'flex-start', padding: '0.55rem 0.85rem', fontSize: '0.85rem' }}
+                        >
+                          <PenTool size={15} /> {t('reporterDesk', currentLanguage)}
+                        </button>
+                      </>
                     )}
                   </div>
                 )}
