@@ -1200,24 +1200,34 @@ export default function App() {
   };
 
   // Editor approves story
-  const handleApproveArticle = (articleId, updatedTitle, isBreaking, updatedLanguage, factCheck, sources) => {
+  const handleApproveArticle = (articleId, updatedData, isBreaking, updatedLanguage, factCheck, sources) => {
     const target = pendingArticles.find(a => a.id === articleId);
     if (target) {
+      const overrides = (updatedData && typeof updatedData === 'object')
+        ? updatedData
+        : {
+            title: updatedData || target.title,
+            originalLanguage: updatedLanguage || target.originalLanguage || 'hi',
+            is_breaking: isBreaking,
+            fact_check: factCheck,
+            sources
+          };
       const approvedStory = {
         ...target,
-        title: updatedTitle || target.title,
-        originalLanguage: updatedLanguage || target.originalLanguage || 'hi',
+        ...overrides,
+        title: overrides.title || target.title,
+        originalLanguage: overrides.originalLanguage || target.originalLanguage || 'hi',
         status: 'published',
-        is_breaking: isBreaking,
+        is_breaking: typeof overrides.is_breaking === 'boolean' ? overrides.is_breaking : Boolean(isBreaking),
         published_at: 'Just now',
-        fact_check: factCheck || target.fact_check || {
+        fact_check: overrides.fact_check || factCheck || target.fact_check || {
           verified: true,
           rating: 'Verified',
           desk: 'PublicSpark Editorial Desk',
           claim: 'Verified against institutional statements and reporter ground dispatches.',
           verified_at: 'Just now'
         },
-        sources: sources || target.sources || []
+        sources: overrides.sources || sources || target.sources || []
       };
 
       const updatedBase = [approvedStory, ...baseArticles];
@@ -1234,6 +1244,39 @@ export default function App() {
 
       setToastMessage(`Story approved & published live: "${approvedStory.title}"`);
       setIsToastOpen(true);
+    }
+  };
+
+  // Editor saves edits to an already-published story
+  const handleSaveEditedArticle = async (updatedStory) => {
+    if (!updatedStory?.id) return false;
+    const savedStory = {
+      ...updatedStory,
+      status: 'published',
+      updatedAt: new Date().toISOString()
+    };
+    const updatedBase = baseArticles.map(a => (a.id === savedStory.id ? savedStory : a));
+    setBaseArticles(updatedBase);
+    saveNewsToCache(updatedBase);
+    try {
+      const res = await fetch('/api/articles/update', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify(savedStory)
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setToastMessage(err.error || 'Could not save story changes to server.');
+        setIsToastOpen(true);
+        return false;
+      }
+      setToastMessage(`Live story updated: "${savedStory.title}"`);
+      setIsToastOpen(true);
+      return true;
+    } catch (err) {
+      setToastMessage(`Backend save warning: ${err.message}`);
+      setIsToastOpen(true);
+      return false;
     }
   };
 
@@ -2105,8 +2148,10 @@ export default function App() {
           <EditorWorkspace 
             pendingArticles={pendingArticles}
             publishedArticles={baseArticles}
+            categories={categories}
             onApproveArticle={handleApproveArticle}
             onRejectArticle={handleRejectArticle}
+            onSaveEditedArticle={handleSaveEditedArticle}
             onShowToast={(msg) => { setToastMessage(msg); setIsToastOpen(true); }}
           />
         )}

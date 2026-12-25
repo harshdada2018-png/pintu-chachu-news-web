@@ -1,37 +1,146 @@
 import React, { useState } from 'react';
-import { CheckCircle, Flame, Sparkles, XCircle, Clock, Edit3, Languages, Video, Play, X, ShieldCheck, FileText, ExternalLink, Volume2 } from 'lucide-react';
+import { CheckCircle, Flame, Sparkles, XCircle, Clock, Edit3, Languages, Video, Play, X, ShieldCheck, FileText, ExternalLink, Volume2, Image as ImageIcon, Plus, Trash2, Save, Radio, Upload } from 'lucide-react';
 import { SUPPORTED_LANGUAGES } from '../../services/translationService';
+import { DEFAULT_NEWSROOM_CATEGORIES } from '../../services/taxonomyService';
+import { uploadCompressedImageFile } from '../../services/mediaService';
 import ArticleAudioGeneratorPanel from '../shared/ArticleAudioGeneratorPanel';
 
-export default function EditorWorkspace({ pendingArticles, publishedArticles = [], onApproveArticle, onRejectArticle, onShowToast }) {
+export default function EditorWorkspace({
+  pendingArticles = [],
+  publishedArticles = [],
+  categories = DEFAULT_NEWSROOM_CATEGORIES,
+  onApproveArticle,
+  onRejectArticle,
+  onSaveEditedArticle,
+  onShowToast
+}) {
+  const initialArt = pendingArticles[0] || publishedArticles[0] || null;
   const [sidebarTab, setSidebarTab] = useState(pendingArticles.length > 0 ? 'pending' : 'published');
-  const [selectedArticle, setSelectedArticle] = useState(
-    pendingArticles[0] || publishedArticles[0] || null
+  const [selectedArticle, setSelectedArticle] = useState(initialArt);
+  const [editedTitle, setEditedTitle] = useState(initialArt?.title || '');
+  const [editedSubTitle, setEditedSubTitle] = useState(initialArt?.sub_title || '');
+  const [editedSummary, setEditedSummary] = useState(initialArt?.summary || '');
+  const [editedContent, setEditedContent] = useState(initialArt?.content || '');
+  const [editedCategory, setEditedCategory] = useState(initialArt?.category || categories[0]?.name || 'India');
+  const [editedTags, setEditedTags] = useState(
+    Array.isArray(initialArt?.tags) ? initialArt.tags.join(', ') : (initialArt?.tags || '')
   );
-  const [editedTitle, setEditedTitle] = useState(selectedArticle?.title || '');
-  const [editedLanguage, setEditedLanguage] = useState(selectedArticle?.originalLanguage || 'hi');
-  const [isBreaking, setIsBreaking] = useState(false);
+  const [editedLanguage, setEditedLanguage] = useState(initialArt?.originalLanguage || 'hi');
+  const [editedFormat, setEditedFormat] = useState(initialArt?.format || 'standard');
+  const [editedLiveStatus, setEditedLiveStatus] = useState(initialArt?.live_status || 'active');
+  const [editedVideoUrl, setEditedVideoUrl] = useState(initialArt?.video_url || '');
+  const [editedImage, setEditedImage] = useState(initialArt?.featured_image || initialArt?.image || '');
+  const [editedImageCaption, setEditedImageCaption] = useState(initialArt?.image_caption || '');
+  const [editedMediaCredits, setEditedMediaCredits] = useState(initialArt?.media_credits || 'PublicSpark Bureau');
+  const [editedSources, setEditedSources] = useState(Array.isArray(initialArt?.sources) ? initialArt.sources : []);
+  const [newSourceTitle, setNewSourceTitle] = useState('');
+  const [newSourceType, setNewSourceType] = useState('Official Press Note');
+  const [newSourceUrl, setNewSourceUrl] = useState('');
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const [isSavingLive, setIsSavingLive] = useState(false);
+  const [isBreaking, setIsBreaking] = useState(initialArt?.is_breaking || false);
   const [headlineSuggestions, setHeadlineSuggestions] = useState([]);
   const [isGenerating, setIsGenerating] = useState(false);
   const [isRejectModalOpen, setIsRejectModalOpen] = useState(false);
   const [rejectionReason, setRejectionReason] = useState('');
-  const [factCheckRating, setFactCheckRating] = useState('Verified');
-  const [factCheckDesk, setFactCheckDesk] = useState('PublicSpark Fact Desk');
+  const [factCheckRating, setFactCheckRating] = useState(initialArt?.fact_check?.rating || 'Verified');
+  const [factCheckDesk, setFactCheckDesk] = useState(initialArt?.fact_check?.desk || 'PublicSpark Fact Desk');
 
   const isSelectedPublished = Boolean(
     selectedArticle && !pendingArticles.some((p) => p.id === selectedArticle.id)
   );
   const visibleList = sidebarTab === 'pending' ? pendingArticles : publishedArticles;
 
-  // Select article to review
+  // Select article to review or edit
   const handleSelectArticle = (art) => {
     setSelectedArticle(art);
-    setEditedTitle(art.title);
+    setEditedTitle(art.title || '');
+    setEditedSubTitle(art.sub_title || '');
+    setEditedSummary(art.summary || '');
+    setEditedContent(art.content || '');
+    setEditedCategory(art.category || categories[0]?.name || 'India');
+    setEditedTags(Array.isArray(art.tags) ? art.tags.join(', ') : (art.tags || ''));
     setEditedLanguage(art.originalLanguage || 'hi');
+    setEditedFormat(art.format || (art.video_url ? 'video' : 'standard'));
+    setEditedLiveStatus(art.live_status || 'active');
+    setEditedVideoUrl(art.video_url || '');
+    setEditedImage(art.featured_image || art.image || '');
+    setEditedImageCaption(art.image_caption || '');
+    setEditedMediaCredits(art.media_credits || 'PublicSpark Bureau');
+    setEditedSources(Array.isArray(art.sources) ? art.sources : []);
     setIsBreaking(art.is_breaking || false);
     setFactCheckRating(art.fact_check?.rating || 'Verified');
     setFactCheckDesk(art.fact_check?.desk || 'PublicSpark Fact Desk');
     setHeadlineSuggestions([]);
+  };
+
+  const buildEditedPayload = () => {
+    const selectedCat = categories.find(c => c.name.toLowerCase() === String(editedCategory || '').toLowerCase());
+    const category_slug = selectedCat ? selectedCat.slug : String(editedCategory || 'india').toLowerCase().replace(/\s+/g, '-');
+    const cleanImg = String(editedImage || '').trim();
+    const cleanVideo = String(editedVideoUrl || '').trim() || null;
+    const cleanTags = String(editedTags || '').split(',').map(s => s.trim()).filter(Boolean);
+    const finalFactCheck = {
+      verified: true,
+      rating: factCheckRating || 'Verified',
+      desk: factCheckDesk || 'PublicSpark Fact Desk',
+      claim: selectedArticle?.fact_check?.claim || 'Verified against institutional statements and reporter ground dispatches.',
+      verified_at: selectedArticle?.fact_check?.verified_at || 'Just now',
+      methodology: 'Cross-verified by Editor Desk in accordance with Press Council of India standards.'
+    };
+    return {
+      ...selectedArticle,
+      title: editedTitle.trim() || selectedArticle.title,
+      sub_title: editedSubTitle.trim(),
+      summary: editedSummary.trim() || editedContent.slice(0, 160),
+      content: editedContent,
+      category: editedCategory || selectedArticle.category,
+      category_slug,
+      tags: cleanTags,
+      originalLanguage: editedLanguage || 'hi',
+      format: editedFormat || (cleanVideo ? 'video' : 'standard'),
+      live_status: editedFormat === 'live' ? (editedLiveStatus || 'active') : null,
+      video_url: cleanVideo,
+      featured_image: cleanImg,
+      image: cleanImg,
+      image_caption: editedImageCaption.trim(),
+      media_credits: editedMediaCredits.trim() || 'PublicSpark Bureau',
+      is_breaking: isBreaking,
+      fact_check: finalFactCheck,
+      sources: editedSources
+    };
+  };
+
+  const handleImageFileUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsUploadingImage(true);
+    try {
+      const url = await uploadCompressedImageFile(file, selectedArticle?.id || 'editor');
+      if (url) {
+        setEditedImage(url);
+        if (onShowToast) onShowToast('Image uploaded to ImgBB and attached to story.');
+      }
+    } catch (err) {
+      if (onShowToast) onShowToast(`Image upload failed: ${err.message}`);
+    } finally {
+      setIsUploadingImage(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleAddSource = () => {
+    if (!newSourceTitle.trim()) return;
+    setEditedSources(prev => [
+      ...prev,
+      { title: newSourceTitle.trim(), type: newSourceType, url: newSourceUrl.trim() }
+    ]);
+    setNewSourceTitle('');
+    setNewSourceUrl('');
+  };
+
+  const handleRemoveSource = (idx) => {
+    setEditedSources(prev => prev.filter((_, i) => i !== idx));
   };
 
   // Editorial Headline Assistance
@@ -39,27 +148,33 @@ export default function EditorWorkspace({ pendingArticles, publishedArticles = [
     setIsGenerating(true);
     setTimeout(() => {
       setIsGenerating(false);
+      const baseTitle = editedTitle || selectedArticle.title;
       setHeadlineSuggestions([
-        `Top Story: ${selectedArticle.title} — Key Takeaways & Impact`,
-        `BREAKING: ${selectedArticle.title.split(':')[0] || selectedArticle.title}`,
-        `In-Depth Report: ${selectedArticle.title}`
+        `Top Story: ${baseTitle} — Key Takeaways & Impact`,
+        `BREAKING: ${baseTitle.split(':')[0] || baseTitle}`,
+        `In-Depth Report: ${baseTitle}`
       ]);
     }, 500);
   };
 
   const handleApprove = () => {
     if (!selectedArticle) return;
-    const finalFactCheck = {
-      verified: true,
-      rating: factCheckRating || 'Verified',
-      desk: factCheckDesk || 'PublicSpark Fact Desk',
-      claim: selectedArticle.fact_check?.claim || 'Verified against institutional statements and reporter ground dispatches.',
-      verified_at: 'Just now',
-      methodology: 'Cross-verified by Editor Desk prior to publication in accordance with Press Council of India standards.'
-    };
-    onApproveArticle(selectedArticle.id, editedTitle, isBreaking, editedLanguage, finalFactCheck, selectedArticle.sources || []);
+    const payload = buildEditedPayload();
+    onApproveArticle(selectedArticle.id, payload, isBreaking, editedLanguage, payload.fact_check, editedSources);
     setSelectedArticle(null);
     setHeadlineSuggestions([]);
+  };
+
+  const handleSavePublished = async () => {
+    if (!selectedArticle || !onSaveEditedArticle) return;
+    setIsSavingLive(true);
+    try {
+      const payload = buildEditedPayload();
+      const ok = await onSaveEditedArticle(payload);
+      if (ok) setSelectedArticle(payload);
+    } finally {
+      setIsSavingLive(false);
+    }
   };
 
   return (
@@ -283,6 +398,165 @@ export default function EditorWorkspace({ pendingArticles, publishedArticles = [
                 )}
               </div>
 
+              {/* Editable Sub-Title / Highlights & Summary */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem', marginBottom: '1.25rem' }}>
+                <div>
+                  <label style={{ display: 'block', fontWeight: '700', fontSize: '0.85rem', marginBottom: '0.3rem', color: 'var(--text-subtle)' }}>
+                    Sub-headline / Highlight (उप-शीर्षक)
+                  </label>
+                  <input
+                    type="text"
+                    value={editedSubTitle}
+                    onChange={(e) => setEditedSubTitle(e.target.value)}
+                    placeholder="Optional sub-headline..."
+                    style={{ width: '100%', padding: '0.6rem 0.75rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-medium)', fontSize: '0.9rem' }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontWeight: '700', fontSize: '0.85rem', marginBottom: '0.3rem', color: 'var(--text-subtle)' }}>
+                    Category (श्रेणी)
+                  </label>
+                  <select
+                    value={editedCategory}
+                    onChange={(e) => setEditedCategory(e.target.value)}
+                    style={{ width: '100%', padding: '0.6rem 0.75rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-medium)', fontSize: '0.9rem', fontWeight: '600', background: 'var(--bg-surface)', color: 'var(--text-main)' }}
+                  >
+                    {categories.map((cat) => (
+                      <option key={cat.slug || cat.name} value={cat.name}>
+                        {cat.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem', marginBottom: '1.25rem' }}>
+                <div>
+                  <label style={{ display: 'block', fontWeight: '700', fontSize: '0.85rem', marginBottom: '0.3rem', color: 'var(--text-subtle)' }}>
+                    Summary / Lead (सारांश)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={editedSummary}
+                    onChange={(e) => setEditedSummary(e.target.value)}
+                    placeholder="Short 1-2 line summary for homepage cards..."
+                    style={{ width: '100%', padding: '0.6rem 0.75rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-medium)', fontSize: '0.9rem', resize: 'vertical' }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontWeight: '700', fontSize: '0.85rem', marginBottom: '0.3rem', color: 'var(--text-subtle)' }}>
+                    Tags (टैग्स - comma separated)
+                  </label>
+                  <input
+                    type="text"
+                    value={editedTags}
+                    onChange={(e) => setEditedTags(e.target.value)}
+                    placeholder="News, Ground Report, Verified"
+                    style={{ width: '100%', padding: '0.6rem 0.75rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-medium)', fontSize: '0.9rem' }}
+                  />
+                </div>
+              </div>
+
+              {/* Story Format, Live Status & Video URL */}
+              <div style={{ background: 'var(--bg-secondary)', padding: '0.9rem 1rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-medium)', marginBottom: '1.25rem' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.85rem' }}>
+                  <div>
+                    <label style={{ display: 'block', fontWeight: '700', fontSize: '0.8rem', marginBottom: '0.3rem', color: 'var(--text-subtle)' }}>
+                      Story Format
+                    </label>
+                    <select
+                      value={editedFormat}
+                      onChange={(e) => setEditedFormat(e.target.value)}
+                      style={{ width: '100%', padding: '0.5rem 0.65rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-medium)', fontSize: '0.85rem', fontWeight: '600', background: 'var(--bg-surface)', color: 'var(--text-main)' }}
+                    >
+                      <option value="standard">Standard News</option>
+                      <option value="live">LIVE Blog</option>
+                      <option value="video">Video Coverage</option>
+                    </select>
+                  </div>
+
+                  {editedFormat === 'live' && (
+                    <div>
+                      <label style={{ display: 'block', fontWeight: '700', fontSize: '0.8rem', marginBottom: '0.3rem', color: '#DC2626' }}>
+                        <Radio size={13} style={{ verticalAlign: 'middle' }} /> LIVE Status
+                      </label>
+                      <select
+                        value={editedLiveStatus}
+                        onChange={(e) => setEditedLiveStatus(e.target.value)}
+                        style={{ width: '100%', padding: '0.5rem 0.65rem', borderRadius: 'var(--radius-sm)', border: '1px solid #FCA5A5', fontSize: '0.85rem', fontWeight: '700', background: '#FFFFFF', color: '#991B1B' }}
+                      >
+                        <option value="active">Active (Live Now)</option>
+                        <option value="concluded">Concluded (Ended)</option>
+                      </select>
+                    </div>
+                  )}
+
+                  <div>
+                    <label style={{ display: 'block', fontWeight: '700', fontSize: '0.8rem', marginBottom: '0.3rem', color: 'var(--text-subtle)' }}>
+                      YouTube / Video URL (Optional)
+                    </label>
+                    <input
+                      type="url"
+                      value={editedVideoUrl}
+                      onChange={(e) => setEditedVideoUrl(e.target.value)}
+                      placeholder="https://youtube.com/watch?v=..."
+                      style={{ width: '100%', padding: '0.5rem 0.65rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-medium)', fontSize: '0.85rem' }}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Cover Image, Upload & Credits */}
+              <div style={{ background: 'var(--bg-secondary)', padding: '0.9rem 1rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-medium)', marginBottom: '1.25rem' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontWeight: '800', fontSize: '0.85rem', marginBottom: '0.5rem', color: 'var(--text-main)' }}>
+                  <ImageIcon size={16} color="var(--accent-crimson)" /> Cover Photo / Featured Image
+                </label>
+                <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', alignItems: 'center', marginBottom: '0.65rem' }}>
+                  <input
+                    type="url"
+                    value={editedImage}
+                    onChange={(e) => setEditedImage(e.target.value)}
+                    placeholder="https://i.ibb.co/..."
+                    style={{ flex: 1, minWidth: '200px', padding: '0.5rem 0.7rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-medium)', fontSize: '0.85rem' }}
+                  />
+                  <label
+                    className="btn btn-outline"
+                    style={{ minHeight: '38px', padding: '0.4rem 0.85rem', fontSize: '0.8rem', cursor: isUploadingImage ? 'wait' : 'pointer', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
+                  >
+                    <Upload size={14} /> {isUploadingImage ? 'Uploading...' : 'Upload Photo'}
+                    <input type="file" accept="image/*" onChange={handleImageFileUpload} disabled={isUploadingImage} style={{ display: 'none' }} />
+                  </label>
+                </div>
+                {editedImage && (
+                  <div style={{ marginBottom: '0.65rem' }}>
+                    <img
+                      src={editedImage}
+                      alt="Story preview"
+                      style={{ maxHeight: '140px', maxWidth: '100%', borderRadius: '6px', objectFit: 'cover', border: '1px solid var(--border-light)' }}
+                      onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                    />
+                  </div>
+                )}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.65rem' }}>
+                  <input
+                    type="text"
+                    value={editedImageCaption}
+                    onChange={(e) => setEditedImageCaption(e.target.value)}
+                    placeholder="Photo Caption (Optional)"
+                    style={{ width: '100%', padding: '0.45rem 0.65rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-medium)', fontSize: '0.82rem' }}
+                  />
+                  <input
+                    type="text"
+                    value={editedMediaCredits}
+                    onChange={(e) => setEditedMediaCredits(e.target.value)}
+                    placeholder="Photo Credit (e.g. PublicSpark Bureau)"
+                    style={{ width: '100%', padding: '0.45rem 0.65rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-medium)', fontSize: '0.82rem' }}
+                  />
+                </div>
+              </div>
+
               {/* Breaking News Toggle */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1.5rem', background: 'var(--accent-crimson-bg)', padding: '0.8rem 1rem', borderRadius: 'var(--radius-sm)' }}>
                 <input 
@@ -297,12 +571,17 @@ export default function EditorWorkspace({ pendingArticles, publishedArticles = [
                 </label>
               </div>
 
-              {/* Story Content Preview */}
+              {/* Editable Full Story Body */}
               <div style={{ marginBottom: '1.5rem' }}>
-                <h4 style={{ fontSize: '0.9rem', fontWeight: '700', marginBottom: '0.5rem' }}>Reporter Article Draft Body:</h4>
-                <div style={{ background: 'var(--bg-primary)', padding: '1rem', borderRadius: 'var(--radius-sm)', fontSize: '0.95rem', lineHeight: '1.6', maxHeight: '250px', overflowY: 'auto' }}>
-                  {selectedArticle.content}
-                </div>
+                <label style={{ display: 'block', fontSize: '0.9rem', fontWeight: '700', marginBottom: '0.45rem', color: 'var(--text-main)' }}>
+                  Full Article Body (पूरा समाचार संपादित करें):
+                </label>
+                <textarea
+                  rows={10}
+                  value={editedContent}
+                  onChange={(e) => setEditedContent(e.target.value)}
+                  style={{ width: '100%', padding: '0.85rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-medium)', fontSize: '0.95rem', lineHeight: '1.65', resize: 'vertical', background: 'var(--bg-primary)', color: 'var(--text-main)' }}
+                />
               </div>
 
               {/* Task 25: Editorial Fact-Check Verification & Sources Review */}
@@ -351,32 +630,77 @@ export default function EditorWorkspace({ pendingArticles, publishedArticles = [
                   </div>
                 </div>
 
-                {/* Reporter's cited sources */}
+                {/* Editable primary sources */}
                 <div style={{ borderTop: '1px dashed #CBD5E1', paddingTop: '0.65rem' }}>
                   <span style={{ fontSize: '0.78rem', fontWeight: '800', color: '#0E2A47', display: 'flex', alignItems: 'center', gap: '0.35rem', marginBottom: '0.4rem' }}>
-                    <FileText size={14} /> Attached Primary Sources ({Array.isArray(selectedArticle.sources) ? selectedArticle.sources.length : 0})
+                    <FileText size={14} /> Attached Primary Sources ({editedSources.length})
                   </span>
-                  {Array.isArray(selectedArticle.sources) && selectedArticle.sources.length > 0 ? (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                      {selectedArticle.sources.map((src, idx) => (
-                        <div key={idx} style={{ background: '#FFFFFF', padding: '0.45rem 0.65rem', borderRadius: '4px', border: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.78rem' }}>
-                          <div>
+                  {editedSources.length > 0 ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', marginBottom: '0.6rem' }}>
+                      {editedSources.map((src, idx) => (
+                        <div key={idx} style={{ background: '#FFFFFF', padding: '0.45rem 0.65rem', borderRadius: '4px', border: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.78rem', gap: '0.5rem' }}>
+                          <div style={{ minWidth: 0, flex: 1 }}>
                             <span style={{ fontWeight: '800', color: '#1E40AF', marginRight: '0.4rem' }}>[{src.type || 'Source'}]</span>
                             <span style={{ fontWeight: '700' }}>{src.title}</span>
                           </div>
-                          {src.url && (
-                            <a href={src.url} target="_blank" rel="noopener noreferrer" style={{ color: '#2563EB', display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}>
-                              <span>Link</span> <ExternalLink size={12} />
-                            </a>
-                          )}
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                            {src.url && (
+                              <a href={src.url} target="_blank" rel="noopener noreferrer" style={{ color: '#2563EB', display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}>
+                                <span>Link</span> <ExternalLink size={12} />
+                              </a>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveSource(idx)}
+                              style={{ background: 'none', border: 'none', color: '#DC2626', cursor: 'pointer', padding: '0.2rem' }}
+                              title="Remove source"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
                         </div>
                       ))}
                     </div>
                   ) : (
-                    <div style={{ fontSize: '0.75rem', color: '#64748B', fontStyle: 'italic' }}>
-                      Reporter attached no custom sources. Standard institutional citations (PIB / Gazette) will be applied.
+                    <div style={{ fontSize: '0.75rem', color: '#64748B', fontStyle: 'italic', marginBottom: '0.6rem' }}>
+                      No custom sources attached yet. Add official citations below if needed.
                     </div>
                   )}
+
+                  <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                    <select
+                      value={newSourceType}
+                      onChange={(e) => setNewSourceType(e.target.value)}
+                      style={{ padding: '0.4rem', borderRadius: '4px', border: '1px solid #CBD5E1', fontSize: '0.75rem', background: '#FFFFFF' }}
+                    >
+                      <option value="Official Press Note">Official Press Note</option>
+                      <option value="Government Gazette">Government Gazette</option>
+                      <option value="Court Order">Court Order</option>
+                      <option value="Ground Dispatch">Ground Dispatch</option>
+                    </select>
+                    <input
+                      type="text"
+                      value={newSourceTitle}
+                      onChange={(e) => setNewSourceTitle(e.target.value)}
+                      placeholder="Source title..."
+                      style={{ flex: 1, minWidth: '140px', padding: '0.4rem 0.55rem', borderRadius: '4px', border: '1px solid #CBD5E1', fontSize: '0.78rem' }}
+                    />
+                    <input
+                      type="url"
+                      value={newSourceUrl}
+                      onChange={(e) => setNewSourceUrl(e.target.value)}
+                      placeholder="Reference URL (optional)"
+                      style={{ flex: 1, minWidth: '140px', padding: '0.4rem 0.55rem', borderRadius: '4px', border: '1px solid #CBD5E1', fontSize: '0.78rem' }}
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddSource}
+                      className="btn btn-outline"
+                      style={{ minHeight: '32px', padding: '0.3rem 0.65rem', fontSize: '0.75rem' }}
+                    >
+                      <Plus size={13} /> Add
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -385,6 +709,7 @@ export default function EditorWorkspace({ pendingArticles, publishedArticles = [
                 article={{
                   ...selectedArticle,
                   title: editedTitle || selectedArticle.title,
+                  content: editedContent || selectedArticle.content,
                   originalLanguage: editedLanguage || selectedArticle.originalLanguage
                 }}
                 onAudioGenerated={(res) => {
@@ -394,7 +719,7 @@ export default function EditorWorkspace({ pendingArticles, publishedArticles = [
                 }}
               />
 
-              {/* Action Approval Buttons */}
+              {/* Action Approval / Save Buttons */}
               {!isSelectedPublished ? (
                 <div style={{ display: 'flex', gap: '1rem', borderTop: '1px solid var(--border-light)', paddingTop: '1.25rem', flexWrap: 'wrap' }}>
                   <button 
@@ -413,8 +738,19 @@ export default function EditorWorkspace({ pendingArticles, publishedArticles = [
                   </button>
                 </div>
               ) : (
-                <div style={{ borderTop: '1px solid var(--border-light)', paddingTop: '1rem', fontSize: '0.82rem', color: 'var(--text-subtle)', fontWeight: '600' }}>
-                  This story is already live on the portal. Generated Hindi &amp; English WebM audio is immediately ready for readers in the Article Reader &amp; Home Listen bar.
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', borderTop: '1px solid var(--border-light)', paddingTop: '1.25rem', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    onClick={handleSavePublished}
+                    disabled={isSavingLive}
+                    className="btn btn-primary"
+                    style={{ minHeight: '44px', padding: '0.7rem 1.4rem', backgroundColor: 'var(--accent-crimson)' }}
+                  >
+                    <Save size={16} /> {isSavingLive ? 'Saving Changes...' : 'Save & Update Live Story'}
+                  </button>
+                  <span style={{ fontSize: '0.8rem', color: 'var(--text-subtle)', fontWeight: '600' }}>
+                    Edits immediately sync to the live portal &amp; D1 database.
+                  </span>
                 </div>
               )}
             </div>
