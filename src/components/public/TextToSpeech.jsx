@@ -251,8 +251,8 @@ export default function TextToSpeech({
         /* Rollout Expanded Interactive Audio Timeline Bar */
         <div className="audio-player-content" style={{ flex: 1, minWidth: 0, gap: '0.55rem' }} onClick={(e) => e.stopPropagation()}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', flex: 1, minWidth: 0 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', fontSize: '0.75rem', fontWeight: '700', color: 'var(--text-main)', gap: '0.25rem 0.5rem' }}>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', minWidth: 0, maxWidth: '100%', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', fontSize: '0.75rem', fontWeight: '700', color: 'var(--text-main)', gap: '0.2rem 0.5rem' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', minWidth: '110px', flex: '1 1 auto', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 <Volume2 size={14} color="var(--accent-crimson)" style={{ flexShrink: 0 }} />
                 {isLoading ? (
                   t('generatingVoice', currentLanguage)
@@ -300,7 +300,7 @@ export default function TextToSpeech({
 
           {/* Equalizer animation when playing */}
           {isPlaying && (
-            <div className="equalizer-container" style={{ marginLeft: '0.1rem' }}>
+            <div className="equalizer-container hide-on-mobile" style={{ marginLeft: '0.1rem' }}>
               <div className="equalizer-bar" />
               <div className="equalizer-bar" />
               <div className="equalizer-bar" />

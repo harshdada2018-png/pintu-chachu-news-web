@@ -14,8 +14,8 @@ import { spawn, spawnSync } from 'node:child_process';
 const PORT = Number(process.env.PORT || 10000);
 const FFMPEG_BIN = process.env.FFMPEG_PATH || 'ffmpeg';
 const TTS_MODELS = [
-  'gemini-2.5-flash-preview-tts',
   'gemini-3.8-flash-lite-tts',
+  'gemini-2.5-flash-preview-tts',
   'gemini-3.8-flash-tts'
 ];
 
@@ -180,7 +180,7 @@ async function fetchGeminiRawAudio(cleanText) {
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(45000),
+        signal: AbortSignal.timeout(55000),
         body: JSON.stringify({
           contents: [{ parts: [{ text: cleanText }] }],
           generationConfig: { responseModalities: ['AUDIO'] }

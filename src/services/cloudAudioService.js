@@ -271,7 +271,7 @@ export async function fetchBackendTtsAudio({ articleId, text, langCode = 'hi' })
   if (!BACKEND_TTS_URL) return null;
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 65000);
+    const timer = setTimeout(() => controller.abort(), 100000);
 
     const trimmedBody = String(text || '').slice(0, 12500);
     const response = await fetch(BACKEND_TTS_URL, {
@@ -422,7 +422,7 @@ export async function playCloudAudioWithCache({ articleId, text, langCode, onSta
 export async function warmRenderAudioWorker() {
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 65000);
+    const timer = setTimeout(() => controller.abort(), 100000);
     const res = await fetch('/api/tts/warm-worker', {
       method: 'GET',
       headers: { ...getAuthHeaders() },
