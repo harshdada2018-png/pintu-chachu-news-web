@@ -135,7 +135,7 @@ export async function playTwoStageAudio({
     ? Promise.resolve({ audio_url: cachedUrl, status: 'done', isCached: true })
     : (() => {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 50000);
+        const timer = setTimeout(() => controller.abort(), 75000);
         return fetch('/api/tts/generate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },

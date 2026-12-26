@@ -249,19 +249,19 @@ export default function TextToSpeech({
         </button>
       ) : (
         /* Rollout Expanded Interactive Audio Timeline Bar */
-        <div className="audio-player-content" style={{ flex: 1, gap: '0.85rem' }} onClick={(e) => e.stopPropagation()}>
+        <div className="audio-player-content" style={{ flex: 1, minWidth: 0, gap: '0.55rem' }} onClick={(e) => e.stopPropagation()}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', flex: 1, minWidth: 0 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.75rem', fontWeight: '700', color: 'var(--text-main)', gap: '0.5rem' }}>
-              <span style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', fontSize: '0.75rem', fontWeight: '700', color: 'var(--text-main)', gap: '0.25rem 0.5rem' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', minWidth: 0, maxWidth: '100%', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 <Volume2 size={14} color="var(--accent-crimson)" style={{ flexShrink: 0 }} />
                 {isLoading ? (
                   t('generatingVoice', currentLanguage)
                 ) : clipStatus === 'chime' ? (
-                  <span style={{ color: 'var(--accent-crimson)', display: 'flex', alignItems: 'center', gap: '0.2rem' }}>
+                  <span style={{ color: 'var(--accent-crimson)', display: 'inline-flex', alignItems: 'center', gap: '0.2rem', whiteSpace: 'nowrap' }}>
                     <Bell size={12} /> {t('upNextBody', currentLanguage)}
                   </span>
                 ) : clipStatus === 'full_story' ? (
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '0.2rem' }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.2rem', whiteSpace: 'nowrap' }}>
                     <Sparkles size={12} color="var(--accent-crimson)" /> {t('playingAudio', currentLanguage)}
                   </span>
                 ) : isPlaying ? (
@@ -270,7 +270,7 @@ export default function TextToSpeech({
                   t('audioPaused', currentLanguage)
                 )}
               </span>
-              <span style={{ color: 'var(--text-subtle)', fontFamily: 'monospace', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
+              <span style={{ color: 'var(--text-subtle)', fontFamily: 'monospace', fontVariantNumeric: 'tabular-nums', flexShrink: 0, whiteSpace: 'nowrap' }}>
                 {formatTime(currentTime)} / {duration > 0 ? formatTime(duration) : '--:--'}
               </span>
             </div>
