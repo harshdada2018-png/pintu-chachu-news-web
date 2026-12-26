@@ -110,10 +110,10 @@ async function setKv(db, key, value) {
   ).bind(key, JSON.stringify(value), now).run();
 }
 
-async function enforceEdgeAudioQuota(db, maxBytes = 250 * 1024 * 1024, targetBytes = 200 * 1024 * 1024) {
+async function enforceEdgeAudioQuota(db, maxBytes = 180 * 1024 * 1024, targetBytes = 140 * 1024 * 1024, env = null) {
   try {
     const res = await db.prepare(
-      "SELECT cache_key, size_bytes, created_at FROM audio_cache WHERE cache_key NOT LIKE '%::%' ORDER BY created_at ASC"
+      "SELECT cache_key, size_bytes, storage_provider, b2_file_id, b2_file_name, COALESCE(last_accessed_at, created_at) AS lru_at FROM audio_cache WHERE cache_key NOT LIKE '%::%' ORDER BY lru_at ASC"
     ).all();
     const rows = res?.results || [];
     let totalBytes = 0;
@@ -122,6 +122,9 @@ async function enforceEdgeAudioQuota(db, maxBytes = 250 * 1024 * 1024, targetByt
 
     for (const r of rows) {
       if (totalBytes <= targetBytes) break;
+      if (r.storage_provider === 'b2' && r.b2_file_id && r.b2_file_name && env) {
+        await b2DeleteFileVersion(env, r.b2_file_id, r.b2_file_name).catch(() => {});
+      }
       await db.prepare('DELETE FROM audio_cache WHERE cache_key = ? OR cache_key LIKE ?')
         .bind(r.cache_key, `${r.cache_key}::%`).run().catch(() => {});
       totalBytes -= Number(r.size_bytes) || 0;
@@ -163,15 +166,167 @@ async function ensureAudioCacheTable(audioDb) {
         mime_type TEXT NOT NULL DEFAULT 'audio/webm',
         audio_base64 TEXT NOT NULL,
         size_bytes INTEGER DEFAULT 0,
+        text_hash TEXT DEFAULT '',
+        storage_provider TEXT DEFAULT 'd1',
+        b2_file_id TEXT DEFAULT '',
+        b2_file_name TEXT DEFAULT '',
         created_at TEXT NOT NULL,
         last_accessed_at TEXT NOT NULL
       )`
     ).run();
+    await audioDb.prepare("ALTER TABLE audio_cache ADD COLUMN text_hash TEXT DEFAULT ''").run().catch(() => {});
+    await audioDb.prepare("ALTER TABLE audio_cache ADD COLUMN storage_provider TEXT DEFAULT 'd1'").run().catch(() => {});
+    await audioDb.prepare("ALTER TABLE audio_cache ADD COLUMN b2_file_id TEXT DEFAULT ''").run().catch(() => {});
+    await audioDb.prepare("ALTER TABLE audio_cache ADD COLUMN b2_file_name TEXT DEFAULT ''").run().catch(() => {});
     await audioDb.prepare('CREATE INDEX IF NOT EXISTS idx_audio_cache_created ON audio_cache(created_at)').run();
+    await audioDb.prepare('CREATE INDEX IF NOT EXISTS idx_audio_cache_lru ON audio_cache(last_accessed_at)').run().catch(() => {});
     initializedAudioDbs.add(audioDb);
   } catch (_e) {
     // Allow insert step to report concrete D1 error if binding is unavailable
   }
+}
+
+async function computeShortTextHash(text) {
+  const bytes = new TextEncoder().encode(String(text || '').trim());
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest).slice(0, 6))
+    .map(b => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+let b2AuthCache = null;
+
+function isB2Configured(env) {
+  return Boolean(
+    String(env?.B2_KEY_ID || '').trim() &&
+    String(env?.B2_APP_KEY || '').trim() &&
+    String(env?.B2_BUCKET_ID || '').trim()
+  );
+}
+
+async function b2AuthorizeAccount(env) {
+  if (!isB2Configured(env)) return null;
+  const now = Date.now();
+  if (b2AuthCache && b2AuthCache.expiresAt > now) {
+    return b2AuthCache;
+  }
+  const creds = btoa(`${String(env.B2_KEY_ID).trim()}:${String(env.B2_APP_KEY).trim()}`);
+  const res = await fetch('https://api.backblazeb2.com/b2api/v2/b2_authorize_account', {
+    method: 'GET',
+    headers: { Authorization: `Basic ${creds}` },
+    signal: AbortSignal.timeout(15000)
+  });
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(`B2 auth HTTP ${res.status}: ${errText.slice(0, 120)}`);
+  }
+  const data = await res.json();
+  b2AuthCache = {
+    apiUrl: data.apiUrl,
+    downloadUrl: data.downloadUrl,
+    authorizationToken: data.authorizationToken,
+    expiresAt: now + 10 * 60 * 60 * 1000
+  };
+  return b2AuthCache;
+}
+
+async function sha1Hex(bytes) {
+  const digest = await crypto.subtle.digest('SHA-1', bytes);
+  return Array.from(new Uint8Array(digest))
+    .map(b => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+async function b2UploadAudioBytes(env, fileName, bytes, contentType = 'audio/mpeg') {
+  const attemptUpload = async () => {
+    const auth = await b2AuthorizeAccount(env);
+    if (!auth) throw new Error('B2 not configured');
+    const upUrlRes = await fetch(`${auth.apiUrl}/b2api/v2/b2_get_upload_url`, {
+      method: 'POST',
+      headers: {
+        Authorization: auth.authorizationToken,
+        'Content-Type': 'application/json'
+      },
+      signal: AbortSignal.timeout(15000),
+      body: JSON.stringify({ bucketId: String(env.B2_BUCKET_ID).trim() })
+    });
+    if (upUrlRes.status === 401) {
+      b2AuthCache = null;
+      const err = new Error('B2 auth expired (401)');
+      err.isAuthExpired = true;
+      throw err;
+    }
+    if (!upUrlRes.ok) {
+      b2AuthCache = null;
+      throw new Error(`B2 get_upload_url HTTP ${upUrlRes.status}`);
+    }
+    const upInfo = await upUrlRes.json();
+    const sha1 = await sha1Hex(bytes);
+    const encodedFileName = fileName.split('/').map(encodeURIComponent).join('/');
+    const uploadRes = await fetch(upInfo.uploadUrl, {
+      method: 'POST',
+      headers: {
+        Authorization: upInfo.authorizationToken,
+        'X-Bz-File-Name': encodedFileName,
+        'Content-Type': contentType,
+        'Content-Length': String(bytes.length),
+        'X-Bz-Content-Sha1': sha1
+      },
+      signal: AbortSignal.timeout(30000),
+      body: bytes
+    });
+    if (!uploadRes.ok) {
+      const errText = await uploadRes.text().catch(() => '');
+      throw new Error(`B2 upload HTTP ${uploadRes.status}: ${errText.slice(0, 120)}`);
+    }
+    const uploaded = await uploadRes.json();
+    return {
+      fileId: uploaded.fileId,
+      fileName: uploaded.fileName,
+      contentLength: Number(uploaded.contentLength || bytes.length)
+    };
+  };
+
+  try {
+    return await attemptUpload();
+  } catch (err) {
+    if (err?.isAuthExpired) {
+      return attemptUpload();
+    }
+    throw err;
+  }
+}
+
+async function b2DownloadAudioBytes(env, fileId) {
+  const auth = await b2AuthorizeAccount(env);
+  if (!auth) throw new Error('B2 not configured');
+  const res = await fetch(`${auth.downloadUrl}/b2api/v2/b2_download_file_by_id?fileId=${encodeURIComponent(fileId)}`, {
+    method: 'GET',
+    headers: { Authorization: auth.authorizationToken },
+    signal: AbortSignal.timeout(25000)
+  });
+  if (!res.ok) {
+    if (res.status === 401) b2AuthCache = null;
+    throw new Error(`B2 download HTTP ${res.status}`);
+  }
+  const contentType = res.headers.get('Content-Type') || 'audio/mpeg';
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  return { bytes, contentType };
+}
+
+async function b2DeleteFileVersion(env, fileId, fileName) {
+  if (!fileId || !fileName || !isB2Configured(env)) return;
+  const auth = await b2AuthorizeAccount(env);
+  if (!auth) return;
+  await fetch(`${auth.apiUrl}/b2api/v2/b2_delete_file_version`, {
+    method: 'POST',
+    headers: {
+      Authorization: auth.authorizationToken,
+      'Content-Type': 'application/json'
+    },
+    signal: AbortSignal.timeout(15000),
+    body: JSON.stringify({ fileId, fileName })
+  }).catch(() => {});
 }
 
 function getAudioDb(env, lang) {
@@ -183,8 +338,8 @@ function getAudioDb(env, lang) {
 
 function getAudioDbCapBytes(dedicated) {
   return dedicated
-    ? { maxBytes: 450 * 1024 * 1024, targetBytes: 400 * 1024 * 1024, limitMb: 500, capMb: 450 }
-    : { maxBytes: 250 * 1024 * 1024, targetBytes: 200 * 1024 * 1024, limitMb: 500, capMb: 250 };
+    ? { maxBytes: 330 * 1024 * 1024, targetBytes: 260 * 1024 * 1024, limitMb: 500, capMb: 330 }
+    : { maxBytes: 180 * 1024 * 1024, targetBytes: 140 * 1024 * 1024, limitMb: 500, capMb: 180 };
 }
 
 function getAudioShardTargets(env) {
@@ -213,6 +368,14 @@ async function purgeArticleSatelliteCaches(db, articleId, env = null) {
   await db.prepare('DELETE FROM translations WHERE article_id = ?').bind(rawId).run().catch(() => {});
   const targets = env ? getAudioShardTargets(env) : [{ db }];
   for (const t of targets) {
+    if (env && isB2Configured(env)) {
+      const b2Rows = await t.db.prepare(
+        "SELECT b2_file_id, b2_file_name FROM audio_cache WHERE (article_id = ? OR article_id = ?) AND storage_provider = 'b2' AND b2_file_id != ''"
+      ).bind(rawId, sanitizedId).all().catch(() => ({ results: [] }));
+      for (const r of (b2Rows?.results || [])) {
+        await b2DeleteFileVersion(env, r.b2_file_id, r.b2_file_name);
+      }
+    }
     await t.db.prepare('DELETE FROM audio_cache WHERE article_id = ? OR article_id = ?').bind(rawId, sanitizedId).run().catch(() => {});
   }
 }
@@ -723,14 +886,14 @@ function splitTtsSpeechChunks(text, chunkChars = 4000, maxChunks = 3) {
   return chunks;
 }
 
-async function callRenderAudioWorker(textOrPayload, env, bitrateKbps = 16, timeoutMs = 45000) {
+async function callRenderAudioWorker(textOrPayload, env, bitrateKbps = 24, timeoutMs = 60000) {
   const baseUrl = String(env?.RENDER_AUDIO_URL || '').trim().replace(/\/+$/, '');
   const secret = String(env?.RENDER_AUDIO_SECRET || '').trim();
   if (!baseUrl || !secret) return null;
 
   const requestBody = typeof textOrPayload === 'string'
-    ? { text: textOrPayload, bitrateKbps }
-    : { ...textOrPayload, bitrateKbps };
+    ? { text: textOrPayload, bitrateKbps, format: 'mp3' }
+    : { format: 'mp3', ...textOrPayload, bitrateKbps };
 
   const res = await fetch(`${baseUrl}/compress-tts`, {
     method: 'POST',
@@ -749,9 +912,9 @@ async function callRenderAudioWorker(textOrPayload, env, bitrateKbps = 16, timeo
   }
   return {
     audioBase64: data.audioBase64,
-    mime: data.mimeType || 'audio/webm',
+    mime: data.mimeType || 'audio/mpeg',
     sizeBytes: Number(data.compressedBytes || 0),
-    model: `${data.model || 'gemini-tts'}+render-opus`,
+    model: `${data.model || 'gemini-tts'}+render-${data.codec || 'mp3'}`,
     compressedByRender: true
   };
 }
@@ -846,18 +1009,23 @@ async function translateOrGetArticleEdge(db, env, articleId, targetLang, overrid
   };
 }
 
+const inFlightTtsJobs = new Map();
+
 async function synthesizeAndCacheAudioEdge({ env, articleId, lang, clipType = 'full_story', speechText, forceRegenerate = false }) {
   const targetLang = normalizeLang(lang || 'hi');
   const rawArticleId = String(articleId || 'general').replace(/[^a-zA-Z0-9-_]/g, '_');
   const cacheKey = `${rawArticleId}_${targetLang}_${clipType}`;
-  const nowIso = new Date().toISOString();
   const { audioDb, shard, dedicated } = getAudioDb(env, targetLang);
   const caps = getAudioDbCapBytes(dedicated);
   await ensureAudioCacheTable(audioDb);
 
+  const speechChunks = splitTtsSpeechChunks(speechText, 4000, 3);
+  if (speechChunks.length === 0) throw new Error('No readable text for TTS');
+  const textHash = await computeShortTextHash(speechChunks.join('\n'));
+
   if (!forceRegenerate) {
-    const cached = await audioDb.prepare('SELECT size_bytes, mime_type, created_at FROM audio_cache WHERE cache_key = ?').bind(cacheKey).first().catch(() => null);
-    if (cached && cached.created_at) {
+    const cached = await audioDb.prepare('SELECT size_bytes, mime_type, created_at, text_hash FROM audio_cache WHERE cache_key = ?').bind(cacheKey).first().catch(() => null);
+    if (cached && cached.created_at && (!cached.text_hash || cached.text_hash === textHash)) {
       const cachedUrl = `/api/tts/audio/${encodeURIComponent(cacheKey)}?v=${encodeURIComponent(cached.created_at)}`;
       return {
         article_id: rawArticleId,
@@ -869,173 +1037,231 @@ async function synthesizeAndCacheAudioEdge({ env, articleId, lang, clipType = 'f
         mime_type: cached.mime_type || 'audio/wav',
         shard,
         status: 'done',
-        isCached: true
+        isCached: true,
+        dbSaved: true
       };
     }
   }
 
-  const speechChunks = splitTtsSpeechChunks(speechText, 4000, 3);
-  if (speechChunks.length === 0) throw new Error('No readable text for TTS');
-
-  let audioPayload = null;
-  if (speechChunks.length === 1 && env?.RENDER_AUDIO_URL && env?.RENDER_AUDIO_SECRET) {
-    try {
-      audioPayload = await callRenderAudioWorker(speechChunks[0], env, 16);
-    } catch (renderErr) {
-      if (renderErr?.isQuota) throw renderErr;
-    }
+  if (inFlightTtsJobs.has(cacheKey)) {
+    return inFlightTtsJobs.get(cacheKey);
   }
 
-  if (!audioPayload) {
-    const ttsKey = env.GEMINI_TTS_API_KEY || env.GEMINI_API_KEY;
-    if (!ttsKey) {
-      const e = new Error('GEMINI_TTS_API_KEY not configured');
-      e.isQuota = true;
-      throw e;
+  const jobPromise = (async () => {
+    const nowIso = new Date().toISOString();
+    const renderConfigured = Boolean(env?.RENDER_AUDIO_URL && env?.RENDER_AUDIO_SECRET);
+    let audioPayload = null;
+
+    if (renderConfigured) {
+      try {
+        audioPayload = await callRenderAudioWorker(speechChunks.join('\n'), env, 24, 65000);
+      } catch (renderErr) {
+        if (renderErr?.isQuota) throw renderErr;
+        const pendingErr = new Error('Audio compression worker unavailable; job left pending without saving raw WAV.');
+        pendingErr.isPending = true;
+        throw pendingErr;
+      }
     }
-    if (speechChunks.length === 1) {
-      const edgeAudio = await callGeminiTtsEdge(speechChunks[0], ttsKey);
-      audioPayload = {
-        audioBase64: edgeAudio.wavBase64,
-        mime: edgeAudio.mime,
-        sizeBytes: edgeAudio.sizeBytes,
-        model: edgeAudio.model,
-        dataUrl: edgeAudio.dataUrl,
-        compressedByRender: false
-      };
-    } else {
-      const chunkResults = await Promise.all(
-        speechChunks.map(async (chunkText, idx) => {
-          if (idx > 0) {
-            await new Promise((r) => setTimeout(r, idx * 600));
-          }
-          try {
-            return await callGeminiTtsEdge(chunkText, ttsKey);
-          } catch (err) {
-            if (err?.isQuota || String(err?.message || '').includes('429')) {
-              await new Promise((r) => setTimeout(r, 1500));
-              try {
-                return await callGeminiTtsEdge(chunkText, ttsKey);
-              } catch (retryErr) {
-                return { error: retryErr };
+
+    if (!audioPayload) {
+      const ttsKey = env.GEMINI_TTS_API_KEY || env.GEMINI_API_KEY;
+      if (!ttsKey) {
+        const e = new Error('GEMINI_TTS_API_KEY not configured');
+        e.isQuota = true;
+        throw e;
+      }
+      if (speechChunks.length === 1) {
+        const edgeAudio = await callGeminiTtsEdge(speechChunks[0], ttsKey);
+        if (edgeAudio.sizeBytes > 2.5 * 1024 * 1024) {
+          const pendingErr = new Error('Uncompressed WAV exceeds 2.5 MB limit; configure Render worker compression.');
+          pendingErr.isPending = true;
+          throw pendingErr;
+        }
+        audioPayload = {
+          audioBase64: edgeAudio.wavBase64,
+          mime: edgeAudio.mime,
+          sizeBytes: edgeAudio.sizeBytes,
+          model: edgeAudio.model,
+          dataUrl: edgeAudio.dataUrl,
+          compressedByRender: false
+        };
+      } else {
+        const chunkResults = await Promise.all(
+          speechChunks.map(async (chunkText, idx) => {
+            if (idx > 0) {
+              await new Promise((r) => setTimeout(r, idx * 600));
+            }
+            try {
+              return await callGeminiTtsEdge(chunkText, ttsKey);
+            } catch (err) {
+              if (err?.isQuota || String(err?.message || '').includes('429')) {
+                await new Promise((r) => setTimeout(r, 1500));
+                try {
+                  return await callGeminiTtsEdge(chunkText, ttsKey);
+                } catch (retryErr) {
+                  return { error: retryErr };
+                }
               }
+              return { error: err };
             }
-            return { error: err };
-          }
-        })
-      );
+          })
+        );
 
-      if (!chunkResults[0] || chunkResults[0].error) {
-        throw chunkResults[0]?.error || new Error('Gemini TTS synthesis failed');
-      }
-
-      const validContiguous = [];
-      for (const item of chunkResults) {
-        if (!item || item.error) break;
-        validContiguous.push(item);
-      }
-
-      const allHavePcm = validContiguous.every((c) => c.pcm && c.pcm.length > 0);
-      if (validContiguous.length > 1 && allHavePcm) {
-        const sampleRate = validContiguous[0].sampleRate || 24000;
-        const totalPcmLen = validContiguous.reduce((sum, c) => sum + c.pcm.length, 0);
-        const mergedPcm = new Uint8Array(totalPcmLen);
-        let offset = 0;
-        for (const c of validContiguous) {
-          mergedPcm.set(c.pcm, offset);
-          offset += c.pcm.length;
+        if (!chunkResults[0] || chunkResults[0].error) {
+          throw chunkResults[0]?.error || new Error('Gemini TTS synthesis failed');
         }
-        if (env?.RENDER_AUDIO_URL && env?.RENDER_AUDIO_SECRET && mergedPcm.length <= 18 * 1024 * 1024) {
-          try {
-            const compressed = await callRenderAudioWorker(
-              { audioBase64: bytesToBase64(mergedPcm), mimeType: `audio/l16;rate=${sampleRate}` },
-              env,
-              16,
-              25000
-            );
-            if (compressed?.audioBase64) {
-              audioPayload = {
-                ...compressed,
-                model: `${validContiguous[0].model}+render-opus (${validContiguous.length}x4k)`
-              };
+
+        const validContiguous = [];
+        for (const item of chunkResults) {
+          if (!item || item.error) break;
+          validContiguous.push(item);
+        }
+
+        const allHavePcm = validContiguous.every((c) => c.pcm && c.pcm.length > 0);
+        if (validContiguous.length > 1 && allHavePcm) {
+          const sampleRate = validContiguous[0].sampleRate || 24000;
+          const totalPcmLen = validContiguous.reduce((sum, c) => sum + c.pcm.length, 0);
+          const mergedPcm = new Uint8Array(totalPcmLen);
+          let offset = 0;
+          for (const c of validContiguous) {
+            mergedPcm.set(c.pcm, offset);
+            offset += c.pcm.length;
+          }
+          if (renderConfigured && mergedPcm.length <= 18 * 1024 * 1024) {
+            try {
+              const compressed = await callRenderAudioWorker(
+                { audioBase64: bytesToBase64(mergedPcm), mimeType: `audio/l16;rate=${sampleRate}` },
+                env,
+                24,
+                25000
+              );
+              if (compressed?.audioBase64) {
+                audioPayload = {
+                  ...compressed,
+                  model: `${validContiguous[0].model}+render-compressed (${validContiguous.length}x4k)`
+                };
+              }
+            } catch (_compressErr) {
+              const pendingErr = new Error('Render audio compression busy; raw WAV not saved to D1.');
+              pendingErr.isPending = true;
+              throw pendingErr;
             }
-          } catch (_compressErr) {
-            // Fall back to WAV below if Render worker is sleeping or busy
           }
-        }
-        if (!audioPayload) {
-          const wavBytes = buildWavFromPcmBytes(mergedPcm, sampleRate);
-          const wavBase64 = bytesToBase64(wavBytes);
+          if (!audioPayload) {
+            const pendingErr = new Error('Multi-chunk audio requires Render compression; raw WAV not saved to D1.');
+            pendingErr.isPending = true;
+            throw pendingErr;
+          }
+        } else {
+          const first = validContiguous[0];
+          if (first.sizeBytes > 2.5 * 1024 * 1024) {
+            const pendingErr = new Error('Uncompressed WAV exceeds 2.5 MB limit.');
+            pendingErr.isPending = true;
+            throw pendingErr;
+          }
           audioPayload = {
-            audioBase64: wavBase64,
-            mime: 'audio/wav',
-            sizeBytes: wavBytes.length,
-            model: `${validContiguous[0].model} (${validContiguous.length}x4k)`,
-            dataUrl: `data:audio/wav;base64,${wavBase64}`,
+            audioBase64: first.wavBase64,
+            mime: first.mime,
+            sizeBytes: first.sizeBytes,
+            model: first.model,
+            dataUrl: first.dataUrl,
             compressedByRender: false
           };
         }
-      } else {
-        const first = validContiguous[0];
-        audioPayload = {
-          audioBase64: first.wavBase64,
-          mime: first.mime,
-          sizeBytes: first.sizeBytes,
-          model: first.model,
-          dataUrl: first.dataUrl,
-          compressedByRender: false
-        };
       }
     }
-  }
 
-  let finalAudioUrl = audioPayload.dataUrl || `data:${audioPayload.mime};base64,${audioPayload.audioBase64}`;
-  await audioDb.prepare('DELETE FROM audio_cache WHERE cache_key = ? OR cache_key LIKE ?').bind(cacheKey, `${cacheKey}::%`).run().catch(() => {});
-
-  const chunkSize = 500000;
-  let allSaved = true;
-  let dbSaveError = null;
-  for (let idx = 0, offset = 0; offset < audioPayload.audioBase64.length; idx++, offset += chunkSize) {
-    const partKey = idx === 0 ? cacheKey : `${cacheKey}::${String(idx).padStart(3, '0')}`;
-    const partB64 = audioPayload.audioBase64.slice(offset, offset + chunkSize);
-    let ok = false;
-    try {
-      await audioDb.prepare(
-        'INSERT INTO audio_cache (cache_key, article_id, lang, clip_type, mime_type, audio_base64, size_bytes, created_at, last_accessed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-      ).bind(partKey, rawArticleId, targetLang, clipType, audioPayload.mime, partB64, idx === 0 ? audioPayload.sizeBytes : 0, nowIso, nowIso).run();
-      ok = true;
-    } catch (insertErr) {
-      dbSaveError = insertErr?.message || 'D1 audio_cache insert failed';
-      ok = false;
+    const existingRow = await audioDb.prepare(
+      "SELECT storage_provider, b2_file_id, b2_file_name FROM audio_cache WHERE cache_key = ?"
+    ).bind(cacheKey).first().catch(() => null);
+    if (existingRow?.storage_provider === 'b2' && existingRow?.b2_file_id && existingRow?.b2_file_name) {
+      await b2DeleteFileVersion(env, existingRow.b2_file_id, existingRow.b2_file_name);
     }
-    if (!ok) {
-      allSaved = false;
-      await audioDb.prepare('DELETE FROM audio_cache WHERE cache_key = ? OR cache_key LIKE ?').bind(cacheKey, `${cacheKey}::%`).run().catch(() => {});
-      break;
+
+    let finalAudioUrl = audioPayload.dataUrl || `data:${audioPayload.mime};base64,${audioPayload.audioBase64}`;
+    await audioDb.prepare('DELETE FROM audio_cache WHERE cache_key = ? OR cache_key LIKE ?').bind(cacheKey, `${cacheKey}::%`).run().catch(() => {});
+
+    let allSaved = false;
+    let dbSaveError = null;
+    let storageProvider = 'd1';
+
+    if (isB2Configured(env)) {
+      try {
+        const ext = String(audioPayload.mime || '').includes('mpeg')
+          ? 'mp3'
+          : (String(audioPayload.mime || '').includes('webm') ? 'webm' : 'wav');
+        const rawBytes = fastBase64ToBytes(audioPayload.audioBase64);
+        const fileName = `audio/${targetLang}/${cacheKey}_${Date.now()}.${ext}`;
+        const b2Res = await b2UploadAudioBytes(env, fileName, rawBytes, audioPayload.mime || 'audio/mpeg');
+        await audioDb.prepare(
+          'INSERT INTO audio_cache (cache_key, article_id, lang, clip_type, mime_type, audio_base64, size_bytes, text_hash, storage_provider, b2_file_id, b2_file_name, created_at, last_accessed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        ).bind(cacheKey, rawArticleId, targetLang, clipType, audioPayload.mime, '', b2Res.contentLength, textHash, 'b2', b2Res.fileId, b2Res.fileName, nowIso, nowIso).run();
+        allSaved = true;
+        storageProvider = 'b2';
+      } catch (b2Err) {
+        dbSaveError = b2Err?.message || 'B2 upload failed; falling back to D1';
+        allSaved = false;
+      }
     }
-  }
 
-  if (allSaved) {
-    await enforceEdgeAudioQuota(audioDb, caps.maxBytes, caps.targetBytes);
-    finalAudioUrl = `/api/tts/audio/${encodeURIComponent(cacheKey)}?v=${encodeURIComponent(nowIso)}`;
-  }
+    if (!allSaved) {
+      const chunkSize = 500000;
+      allSaved = true;
+      for (let idx = 0, offset = 0; offset < audioPayload.audioBase64.length; idx++, offset += chunkSize) {
+        const partKey = idx === 0 ? cacheKey : `${cacheKey}::${String(idx).padStart(3, '0')}`;
+        const partB64 = audioPayload.audioBase64.slice(offset, offset + chunkSize);
+        let ok = false;
+        try {
+          await audioDb.prepare(
+            'INSERT INTO audio_cache (cache_key, article_id, lang, clip_type, mime_type, audio_base64, size_bytes, text_hash, storage_provider, b2_file_id, b2_file_name, created_at, last_accessed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+          ).bind(partKey, rawArticleId, targetLang, clipType, audioPayload.mime, partB64, idx === 0 ? audioPayload.sizeBytes : 0, idx === 0 ? textHash : '', 'd1', '', '', nowIso, nowIso).run();
+          ok = true;
+        } catch (insertErr) {
+          dbSaveError = insertErr?.message || 'D1 audio_cache insert failed';
+          ok = false;
+        }
+        if (!ok) {
+          allSaved = false;
+          await audioDb.prepare('DELETE FROM audio_cache WHERE cache_key = ? OR cache_key LIKE ?').bind(cacheKey, `${cacheKey}::%`).run().catch(() => {});
+          break;
+        }
+      }
+    }
 
-  return {
-    article_id: rawArticleId,
-    lang: targetLang,
-    clip_type: clipType,
-    audio_url: finalAudioUrl,
-    audioUrl: finalAudioUrl,
-    size_bytes: audioPayload.sizeBytes,
-    mime_type: audioPayload.mime,
-    compressedByRender: audioPayload.compressedByRender,
-    shard,
-    model: audioPayload.model,
-    status: 'done',
-    isCached: false,
-    dbSaved: allSaved,
-    dbSaveError
-  };
+    if (allSaved) {
+      if (storageProvider === 'b2') {
+        await enforceEdgeAudioQuota(audioDb, 4.5 * 1024 * 1024 * 1024, 3.75 * 1024 * 1024 * 1024, env);
+      } else {
+        await enforceEdgeAudioQuota(audioDb, caps.maxBytes, caps.targetBytes, env);
+      }
+      finalAudioUrl = `/api/tts/audio/${encodeURIComponent(cacheKey)}?v=${encodeURIComponent(nowIso)}`;
+    }
+
+    return {
+      article_id: rawArticleId,
+      lang: targetLang,
+      clip_type: clipType,
+      audio_url: finalAudioUrl,
+      audioUrl: finalAudioUrl,
+      size_bytes: audioPayload.sizeBytes,
+      mime_type: audioPayload.mime,
+      compressedByRender: audioPayload.compressedByRender,
+      shard: storageProvider === 'b2' ? 'BACKBLAZE_B2' : shard,
+      storageProvider,
+      model: audioPayload.model,
+      status: 'done',
+      isCached: false,
+      dbSaved: allSaved,
+      dbSaveError
+    };
+  })();
+
+  inFlightTtsJobs.set(cacheKey, jobPromise);
+  try {
+    return await jobPromise;
+  } finally {
+    inFlightTtsJobs.delete(cacheKey);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -2730,19 +2956,21 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
       const sharedAudioMb = (!hiShard.dedicated ? hiMb : 0) + (!enShard.dedicated && enShard.audioDb !== hiShard.audioDb ? enMb : 0);
       const d1UsedMb = Number((0.25 + sharedAudioMb).toFixed(2));
       const d1Percent = Number(Math.min(100, (d1UsedMb / 500) * 100).toFixed(2));
-      const audioLimitMb = (hiShard.dedicated ? 450 : 250) + (enShard.dedicated ? 450 : 0);
+      const b2Ready = isB2Configured(env);
+      const audioLimitMb = b2Ready ? 9216 : ((hiShard.dedicated ? 330 : 180) + (enShard.dedicated ? 330 : 0));
 
       return jsonResponse({
         success: true,
-        alertState: (d1Percent >= 80 || (hiShard.dedicated && hiMb >= 360) || (enShard.dedicated && enMb >= 360)) ? 'warning' : 'normal',
+        alertState: (!b2Ready && (d1Percent >= 80 || (hiShard.dedicated && hiMb >= 260) || (enShard.dedicated && enMb >= 260))) ? 'warning' : 'normal',
         renderWorkerConfigured: Boolean(env.RENDER_AUDIO_URL && env.RENDER_AUDIO_SECRET),
+        b2Configured: b2Ready,
         audioStats: {
           cachedClips: cachedClipsTotal,
           audioMb: totalAudioMb,
           autoLruCapMb: audioLimitMb,
           shards: {
-            hi: { shard: hiShard.shard, dedicated: hiShard.dedicated, cachedClips: Number(hiRaw?.c || 0), usedMb: hiMb, capMb: hiShard.dedicated ? 450 : 250 },
-            en: { shard: enShard.shard, dedicated: enShard.dedicated, cachedClips: Number(enRaw?.c || 0), usedMb: enMb, capMb: enShard.dedicated ? 450 : 250 }
+            hi: { shard: hiShard.shard, dedicated: hiShard.dedicated, cachedClips: Number(hiRaw?.c || 0), usedMb: hiMb, capMb: hiShard.dedicated ? 330 : 180 },
+            en: { shard: enShard.shard, dedicated: enShard.dedicated, cachedClips: Number(enRaw?.c || 0), usedMb: enMb, capMb: enShard.dedicated ? 330 : 180 }
           }
         },
         inMemoryCaches: {
@@ -2757,26 +2985,78 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
       });
     }
 
-    // 15. Gemini + Render FFmpeg TTS Endpoint with Multi-D1 Shards & HTTP 206 Streaming
+    // 15. Gemini + Render FFmpeg TTS Endpoint with Multi-D1 Shards, CDN Edge Cache & HTTP 206 Streaming
     if (request.method === 'GET' && path.startsWith('/api/tts/audio/')) {
       const cacheKey = decodeURIComponent(path.slice('/api/tts/audio/'.length));
       const langHint = normalizeLang(url.searchParams.get('lang') || parseAudioLangFromCacheKey(cacheKey) || 'hi');
-      const { audioDb } = getAudioDb(env, langHint);
-      await ensureAudioCacheTable(audioDb);
-      let rows = await audioDb.prepare('SELECT cache_key, mime_type, audio_base64 FROM audio_cache WHERE cache_key = ? OR cache_key LIKE ? ORDER BY cache_key ASC')
-        .bind(cacheKey, `${cacheKey}::%`).all().catch(() => ({ results: [] }));
-      if ((!rows?.results || rows.results.length === 0) && audioDb !== db) {
-        rows = await db.prepare('SELECT cache_key, mime_type, audio_base64 FROM audio_cache WHERE cache_key = ? OR cache_key LIKE ? ORDER BY cache_key ASC')
-          .bind(cacheKey, `${cacheKey}::%`).all().catch(() => ({ results: [] }));
-      }
-      const list = rows?.results || [];
-      if (list.length === 0 || !list[0].audio_base64) {
-        return jsonResponse({ error: 'Cached audio not found' }, 404);
-      }
-      const fullBase64 = list.map(r => r.audio_base64).join('');
-      const bytes = fastBase64ToBytes(fullBase64);
-      const contentType = list[0].mime_type || 'audio/wav';
       const rangeHeader = request.headers.get('Range');
+      const edgeCache = (typeof caches !== 'undefined' && caches.default) ? caches.default : null;
+      const edgeCacheUrl = new URL(url.toString());
+      const edgeCacheKey = new Request(edgeCacheUrl.toString(), { method: 'GET' });
+
+      let bytes = null;
+      let contentType = 'audio/webm';
+
+      if (edgeCache) {
+        const cachedEdgeRes = await edgeCache.match(edgeCacheKey).catch(() => null);
+        if (cachedEdgeRes) {
+          contentType = cachedEdgeRes.headers.get('Content-Type') || 'audio/webm';
+          bytes = new Uint8Array(await cachedEdgeRes.arrayBuffer());
+        }
+      }
+
+      if (!bytes) {
+        const { audioDb } = getAudioDb(env, langHint);
+        await ensureAudioCacheTable(audioDb);
+        let targetDb = audioDb;
+        let rows = await audioDb.prepare('SELECT cache_key, mime_type, audio_base64, storage_provider, b2_file_id FROM audio_cache WHERE cache_key = ? OR cache_key LIKE ? ORDER BY cache_key ASC')
+          .bind(cacheKey, `${cacheKey}::%`).all().catch(() => ({ results: [] }));
+        if ((!rows?.results || rows.results.length === 0) && audioDb !== db) {
+          targetDb = db;
+          rows = await db.prepare('SELECT cache_key, mime_type, audio_base64, storage_provider, b2_file_id FROM audio_cache WHERE cache_key = ? OR cache_key LIKE ? ORDER BY cache_key ASC')
+            .bind(cacheKey, `${cacheKey}::%`).all().catch(() => ({ results: [] }));
+        }
+        const list = rows?.results || [];
+        if (list.length === 0) {
+          return jsonResponse({ error: 'Cached audio not found' }, 404);
+        }
+        const head = list[0];
+        if (head.storage_provider === 'b2' && head.b2_file_id) {
+          const b2Res = await b2DownloadAudioBytes(env, head.b2_file_id);
+          bytes = b2Res.bytes;
+          contentType = head.mime_type || b2Res.contentType || 'audio/mpeg';
+        } else {
+          if (!head.audio_base64) {
+            return jsonResponse({ error: 'Cached audio not found' }, 404);
+          }
+          const fullBase64 = list.map(r => r.audio_base64).join('');
+          bytes = fastBase64ToBytes(fullBase64);
+          contentType = head.mime_type || 'audio/wav';
+        }
+
+        const lruPromise = targetDb.prepare('UPDATE audio_cache SET last_accessed_at = ? WHERE cache_key = ?')
+          .bind(new Date().toISOString(), cacheKey).run().catch(() => {});
+        if (typeof context?.waitUntil === 'function') {
+          context.waitUntil(lruPromise);
+        }
+
+        if (edgeCache) {
+          const fullRes = new Response(bytes, {
+            status: 200,
+            headers: {
+              'Content-Type': contentType,
+              'Content-Length': String(bytes.length),
+              'Cache-Control': 'public, max-age=604800, immutable',
+              'Accept-Ranges': 'bytes',
+              ...CORS_HEADERS
+            }
+          });
+          const putPromise = edgeCache.put(edgeCacheKey, fullRes).catch(() => {});
+          if (typeof context?.waitUntil === 'function') {
+            context.waitUntil(putPromise);
+          }
+        }
+      }
 
       if (rangeHeader && rangeHeader.startsWith('bytes=')) {
         const parts = rangeHeader.replace(/^bytes=/, '').split('-');
@@ -2942,6 +3222,15 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
     }
 
     if (request.method === 'POST' && (path === '/api/tts/generate' || path === '/api/tts')) {
+      const clientIp = (request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For') || 'unknown').split(',')[0].trim();
+      const rl = await checkEdgeRateLimit(db, `tts:${clientIp}`, 6, 60000);
+      if (!rl.allowed) {
+        return jsonResponse(
+          { status: 'rate_limited', error: 'Too many audio requests. Please wait a minute.' },
+          429,
+          { 'Retry-After': String(rl.retryAfterSec) }
+        );
+      }
       const body = await request.json().catch(() => ({}));
       const targetLang = normalizeLang(body.lang || body.langCode || 'hi');
       if (!['hi', 'en'].includes(targetLang)) {
@@ -2974,6 +3263,12 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
         });
         return jsonResponse(result);
       } catch (ttsErr) {
+        if (ttsErr?.isPending) {
+          return jsonResponse({
+            status: 'pending',
+            error: ttsErr.message || 'Audio compression pending'
+          }, 202);
+        }
         return jsonResponse({
           status: 'quota_exhausted',
           fallback: 'browser',
@@ -3202,10 +3497,13 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
         return jsonResponse({ success: false, error: 'Forbidden' }, session ? 403 : 401);
       }
       let purgedAudioRows = 0;
+      const b2Ready = isB2Configured(env);
       for (const t of getAudioShardTargets(env)) {
         const beforeRow = await t.db.prepare("SELECT COUNT(*) as c FROM audio_cache WHERE cache_key NOT LIKE '%::%'").first().catch(() => ({ c: 0 }));
         const caps = getAudioDbCapBytes(t.dedicated);
-        await enforceEdgeAudioQuota(t.db, caps.maxBytes, caps.targetBytes);
+        const maxB = b2Ready ? 4.5 * 1024 * 1024 * 1024 : caps.maxBytes;
+        const targetB = b2Ready ? 3.75 * 1024 * 1024 * 1024 : caps.targetBytes;
+        await enforceEdgeAudioQuota(t.db, maxB, targetB, env);
         const afterRow = await t.db.prepare("SELECT COUNT(*) as c FROM audio_cache WHERE cache_key NOT LIKE '%::%'").first().catch(() => ({ c: 0 }));
         purgedAudioRows += Math.max(0, Number(beforeRow?.c || 0) - Number(afterRow?.c || 0));
       }

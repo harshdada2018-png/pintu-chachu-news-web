@@ -271,9 +271,9 @@ export async function fetchBackendTtsAudio({ articleId, text, langCode = 'hi' })
   if (!BACKEND_TTS_URL) return null;
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 35000);
+    const timer = setTimeout(() => controller.abort(), 65000);
 
-    const trimmedBody = String(text || '').slice(0, 3200);
+    const trimmedBody = String(text || '').slice(0, 12500);
     const response = await fetch(BACKEND_TTS_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

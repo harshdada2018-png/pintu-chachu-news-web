@@ -334,28 +334,13 @@ async function speakWithWebSpeechFallback(cleanedText, normalizedLang, onStartCa
 }
 
 /**
- * Direct browser-only Web Speech API fallback (never re-calls server /api/tts).
+ * Browser-only Web Speech API fallback (disabled per product requirement).
  */
 export function speakWithBrowserSpeechOnly({
-  text = '',
-  langCode = 'hi',
-  rate = null,
-  onStart = null,
-  onPlay = null,
-  onTimeUpdate = null,
   onEnd = null
 } = {}) {
-  if (rate !== null) {
-    setFallbackPlaybackRate(rate);
-  }
   stopAudioSpeech();
-  const cleaned = cleanTextForSpeech(text);
-  if (!cleaned) {
-    if (onEnd) onEnd();
-    return;
-  }
-  const normalizedLang = (langCode || 'hi').toLowerCase();
-  speakWithWebSpeechFallback(cleaned, normalizedLang, onStart, onPlay, onEnd, onTimeUpdate);
+  if (onEnd) onEnd();
 }
 
 /**
@@ -424,18 +409,18 @@ export async function speakTextWithNaturalVoice(
         if (onEndCallback) onEndCallback();
       },
       onError: (err) => {
-        console.warn('[SpeechEngine] Cloud audio failed, attempting Web Speech fallback:', err);
-        speakWithWebSpeechFallback(cleaned, normalizedLang, onStartCallback, onPlayCallback, onEndCallback, optsTimeUpdate);
+        console.warn('[SpeechEngine] Cloud audio unavailable (Browser TTS disabled):', err);
+        if (onEndCallback) onEndCallback();
       }
     }).catch(err => {
       if (!cloudStarted) {
-        console.warn('[SpeechEngine] Could not initialize cloud audio, falling back to Web Speech:', err);
-        speakWithWebSpeechFallback(cleaned, normalizedLang, onStartCallback, onPlayCallback, onEndCallback, optsTimeUpdate);
+        console.warn('[SpeechEngine] Cloud audio initialization failed (Browser TTS disabled):', err);
+        if (onEndCallback) onEndCallback();
       }
     });
   } catch (err) {
-    console.warn('[SpeechEngine] Could not initialize cloud audio, falling back to Web Speech:', err);
-    speakWithWebSpeechFallback(cleaned, normalizedLang, onStartCallback, onPlayCallback, onEndCallback, optsTimeUpdate);
+    console.warn('[SpeechEngine] Cloud audio initialization failed (Browser TTS disabled):', err);
+    if (onEndCallback) onEndCallback();
   }
 }
 

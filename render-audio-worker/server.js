@@ -65,8 +65,8 @@ function verifyWorkerAuth(req) {
   return { ok: true };
 }
 
-function sanitizeAndTrimSpeechText(rawText, maxChars = 3200) {
-  let clean = String(rawText || '')
+function sanitizeSpeechText(rawText) {
+  return String(rawText || '')
     .replace(/!\[.*?\]\(.*?\)/g, '')
     .replace(/\[(.*?)\]\(.*?\)/g, '$1')
     .replace(/https?:\/\/\S+/g, '')
@@ -74,13 +74,97 @@ function sanitizeAndTrimSpeechText(rawText, maxChars = 3200) {
     .replace(/[#*`_~]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
+}
 
-  if (clean.length > maxChars) {
-    const slice = clean.slice(0, maxChars);
-    const boundary = Math.max(slice.lastIndexOf('।'), slice.lastIndexOf('. '), slice.lastIndexOf('\n'));
-    clean = (boundary > Math.floor(maxChars * 0.6) ? slice.slice(0, boundary + 1) : slice).trim();
+function splitSpeechChunks(rawText, chunkChars = 4000, maxChunks = 3) {
+  let remaining = sanitizeSpeechText(rawText);
+  const chunks = [];
+  while (remaining.length > 0 && chunks.length < maxChunks) {
+    if (remaining.length <= chunkChars) {
+      chunks.push(remaining);
+      break;
+    }
+    const slice = remaining.slice(0, chunkChars);
+    const boundary = Math.max(
+      slice.lastIndexOf('।'),
+      slice.lastIndexOf('. '),
+      slice.lastIndexOf('? '),
+      slice.lastIndexOf('! '),
+      slice.lastIndexOf('\n')
+    );
+    const spaceIdx = slice.lastIndexOf(' ');
+    const splitAt = boundary > Math.floor(chunkChars * 0.6)
+      ? boundary + 1
+      : (spaceIdx > Math.floor(chunkChars * 0.75) ? spaceIdx + 1 : chunkChars);
+    const piece = slice.slice(0, splitAt).trim();
+    if (!piece) break;
+    chunks.push(piece);
+    remaining = remaining.slice(piece.length).trim();
   }
-  return clean;
+  return chunks;
+}
+
+function extractPcmInfo(rawBuffer, mimeType = '') {
+  const lower = String(mimeType || '').toLowerCase();
+  const isRiffWav = rawBuffer.length >= 44
+    && rawBuffer.toString('ascii', 0, 4) === 'RIFF'
+    && rawBuffer.toString('ascii', 8, 12) === 'WAVE';
+  if (isRiffWav) {
+    const sampleRate = rawBuffer.readUInt32LE(24) || 24000;
+    return { pcm: rawBuffer.subarray(44), sampleRate };
+  }
+  if (!lower.includes('mp3') && !lower.includes('mpeg') && !lower.includes('ogg') && !lower.includes('webm') && !lower.includes('opus')) {
+    const rateMatch = lower.match(/rate=(\d+)/);
+    return { pcm: rawBuffer, sampleRate: rateMatch ? Number(rateMatch[1]) : 24000 };
+  }
+  return null;
+}
+
+async function fetchGeminiMultiChunkAudio(chunks) {
+  if (chunks.length === 1) {
+    return fetchGeminiRawAudio(chunks[0]);
+  }
+  const results = await Promise.all(
+    chunks.map(async (chunkText, idx) => {
+      if (idx > 0) await new Promise((r) => setTimeout(r, idx * 600));
+      try {
+        return await fetchGeminiRawAudio(chunkText);
+      } catch (err) {
+        if (String(err?.message || '').includes('429')) {
+          await new Promise((r) => setTimeout(r, 1500));
+          try {
+            return await fetchGeminiRawAudio(chunkText);
+          } catch (retryErr) {
+            return { error: retryErr };
+          }
+        }
+        return { error: err };
+      }
+    })
+  );
+
+  if (!results[0] || results[0].error) {
+    throw results[0]?.error || new Error('Gemini TTS failed.');
+  }
+
+  const valid = [];
+  for (const r of results) {
+    if (!r || r.error) break;
+    const pcmInfo = extractPcmInfo(r.rawBuffer, r.mimeType);
+    if (!pcmInfo) break;
+    valid.push({ ...r, ...pcmInfo });
+  }
+
+  if (valid.length === 0) {
+    return results[0];
+  }
+  const mergedPcm = Buffer.concat(valid.map((v) => v.pcm));
+  const sampleRate = valid[0].sampleRate || 24000;
+  return {
+    rawBuffer: mergedPcm,
+    mimeType: `audio/l16;rate=${sampleRate}`,
+    model: `${valid[0].model} (${valid.length}x4k)`
+  };
 }
 
 async function fetchGeminiRawAudio(cleanText) {
@@ -142,26 +226,25 @@ function detectInputFormatArgs(rawBuffer, mimeType = '') {
   return ['-f', 's16le', '-ar', String(sampleRate), '-ac', '1'];
 }
 
-export function compressBufferToWebmOpus(rawBuffer, mimeType = '', bitrateKbps = 32) {
+export function compressBufferToAudio(rawBuffer, mimeType = '', bitrateKbps = 24, outputFormat = 'mp3') {
   return new Promise((resolve, reject) => {
     if (!rawBuffer || rawBuffer.length < 32) {
       return reject(new Error('Input audio buffer is empty.'));
     }
 
     const inputArgs = detectInputFormatArgs(rawBuffer, mimeType);
-    const kbps = Math.min(64, Math.max(16, Number(bitrateKbps) || 32));
+    const kbps = Math.min(64, Math.max(16, Number(bitrateKbps) || 24));
+    const useMp3 = String(outputFormat || 'mp3').toLowerCase() !== 'webm';
+    const codecArgs = useMp3
+      ? ['-c:a', 'libmp3lame', '-b:a', `${kbps}k`, '-ac', '1', '-ar', '24000', '-f', 'mp3']
+      : ['-c:a', 'libopus', '-b:a', `${kbps}k`, '-vbr', 'on', '-compression_level', '6', '-application', 'voip', '-ac', '1', '-f', 'webm'];
+
     const args = [
       '-hide_banner',
       '-loglevel', 'error',
       ...inputArgs,
       '-i', 'pipe:0',
-      '-c:a', 'libopus',
-      '-b:a', `${kbps}k`,
-      '-vbr', 'on',
-      '-compression_level', '6',
-      '-application', 'voip',
-      '-ac', '1',
-      '-f', 'webm',
+      ...codecArgs,
       'pipe:1'
     ];
 
@@ -224,6 +307,9 @@ export function compressBufferToWebmOpus(rawBuffer, mimeType = '', bitrateKbps =
   });
 }
 
+export const compressBufferToWebmOpus = (rawBuffer, mimeType = '', bitrateKbps = 32) =>
+  compressBufferToAudio(rawBuffer, mimeType, bitrateKbps, 'webm');
+
 function readJsonBody(req, maxBytes = 25 * 1024 * 1024) {
   return new Promise((resolve, reject) => {
     const chunks = [];
@@ -271,7 +357,8 @@ export function createWorkerServer() {
 
       try {
         const body = await readJsonBody(req);
-        const bitrateKbps = Number(body.bitrateKbps || 32);
+        const bitrateKbps = Number(body.bitrateKbps || 24);
+        const outputFormat = String(body.format || 'mp3').toLowerCase() === 'webm' ? 'webm' : 'mp3';
 
         let rawBuffer = null;
         let mimeType = String(body.mimeType || 'audio/l16;rate=24000');
@@ -280,27 +367,27 @@ export function createWorkerServer() {
         if (body.audioBase64) {
           rawBuffer = Buffer.from(String(body.audioBase64), 'base64');
         } else {
-          const cleanText = sanitizeAndTrimSpeechText(body.text || '');
-          if (!cleanText) {
+          const chunks = splitSpeechChunks(body.text || '', 4000, 3);
+          if (chunks.length === 0) {
             return sendJson(res, 400, { success: false, error: 'Either text or audioBase64 is required.' });
           }
-          const gemRes = await fetchGeminiRawAudio(cleanText);
+          const gemRes = await fetchGeminiMultiChunkAudio(chunks);
           rawBuffer = gemRes.rawBuffer;
           mimeType = gemRes.mimeType;
           model = gemRes.model;
         }
 
-        const webmBuffer = await compressBufferToWebmOpus(rawBuffer, mimeType, bitrateKbps);
+        const outBuffer = await compressBufferToAudio(rawBuffer, mimeType, bitrateKbps, outputFormat);
         return sendJson(res, 200, {
           success: true,
-          mimeType: 'audio/webm',
-          codec: 'opus',
+          mimeType: outputFormat === 'mp3' ? 'audio/mpeg' : 'audio/webm',
+          codec: outputFormat === 'mp3' ? 'mp3' : 'opus',
           bitrateKbps,
           model,
           rawBytes: rawBuffer.length,
-          compressedBytes: webmBuffer.length,
-          compressionRatio: Number((rawBuffer.length / Math.max(1, webmBuffer.length)).toFixed(2)),
-          audioBase64: webmBuffer.toString('base64')
+          compressedBytes: outBuffer.length,
+          compressionRatio: Number((rawBuffer.length / Math.max(1, outBuffer.length)).toFixed(2)),
+          audioBase64: outBuffer.toString('base64')
         });
       } catch (err) {
         const isQuota = String(err.message || '').includes('429');
