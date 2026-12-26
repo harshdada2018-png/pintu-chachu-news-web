@@ -1057,7 +1057,7 @@ async function synthesizeAndCacheAudioEdge({ env, articleId, lang, clipType = 'f
         audioPayload = await callRenderAudioWorker(speechChunks.join('\n'), env, 24, 65000);
       } catch (renderErr) {
         if (renderErr?.isQuota) throw renderErr;
-        const pendingErr = new Error('Audio compression worker unavailable; job left pending without saving raw WAV.');
+        const pendingErr = new Error(`Audio compression worker unavailable (${renderErr?.message || 'unknown'}); job left pending without saving raw WAV.`);
         pendingErr.isPending = true;
         throw pendingErr;
       }

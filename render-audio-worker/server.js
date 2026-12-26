@@ -14,8 +14,8 @@ import { spawn, spawnSync } from 'node:child_process';
 const PORT = Number(process.env.PORT || 10000);
 const FFMPEG_BIN = process.env.FFMPEG_PATH || 'ffmpeg';
 const TTS_MODELS = [
-  'gemini-3.8-flash-lite-tts',
   'gemini-2.5-flash-preview-tts',
+  'gemini-3.8-flash-lite-tts',
   'gemini-3.8-flash-tts'
 ];
 
@@ -174,6 +174,7 @@ async function fetchGeminiRawAudio(cleanText) {
   }
 
   let lastErr = null;
+  let quotaErr = null;
   for (const model of TTS_MODELS) {
     try {
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`, {
@@ -186,7 +187,8 @@ async function fetchGeminiRawAudio(cleanText) {
         })
       });
       if (res.status === 429) {
-        lastErr = new Error(`${model} HTTP 429 quota/rate limit`);
+        quotaErr = new Error(`${model} HTTP 429 quota/rate limit`);
+        lastErr = quotaErr;
         continue;
       }
       if (!res.ok) {
@@ -203,10 +205,11 @@ async function fetchGeminiRawAudio(cleanText) {
         };
       }
     } catch (err) {
+      if (String(err?.message || '').includes('429')) quotaErr = err;
       lastErr = err;
     }
   }
-  throw lastErr || new Error('All Gemini TTS models failed.');
+  throw quotaErr || lastErr || new Error('All Gemini TTS models failed.');
 }
 
 function detectInputFormatArgs(rawBuffer, mimeType = '') {
