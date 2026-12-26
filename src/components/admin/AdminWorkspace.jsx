@@ -1348,6 +1348,17 @@ export default function AdminWorkspace({
     };
   });
 
+  useEffect(() => {
+    if (!socialLinks) return;
+    setLocalSocialLinks((prev) => ({
+      whatsapp: socialLinks.whatsapp ?? prev.whatsapp ?? 'https://whatsapp.com',
+      instagram: socialLinks.instagram ?? prev.instagram ?? 'https://instagram.com',
+      facebook: socialLinks.facebook ?? prev.facebook ?? 'https://facebook.com',
+      twitter: socialLinks.twitter ?? prev.twitter ?? 'https://x.com',
+      youtube: socialLinks.youtube ?? prev.youtube ?? 'https://youtube.com',
+    }));
+  }, [socialLinks]);
+
   // Newsroom Staff Count
   const [staffCount, setStaffCount] = useState(0);
 
@@ -2838,12 +2849,12 @@ export default function AdminWorkspace({
                     <Share2 color="var(--accent-crimson)" size={20} /> Social Channels Links Settings
                   </h3>
                   <p style={{ fontSize: '0.85rem', color: 'var(--text-subtle)', marginTop: '0.25rem' }}>
-                    Configure WhatsApp, Instagram, Facebook, and X (Twitter) URLs displayed in the website footer.
+                    Configure WhatsApp, Instagram, Facebook, X (Twitter), and YouTube URLs displayed in the website footer.
                   </p>
                 </div>
               </div>
 
-              <form onSubmit={(e) => { e.preventDefault(); if (onUpdateSocialLinks) onUpdateSocialLinks(localSocialLinks); setFeedbackMsg('Social channel links updated successfully!'); setTimeout(() => setFeedbackMsg(''), 3000); }} style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+              <form onSubmit={async (e) => { e.preventDefault(); const ok = onUpdateSocialLinks ? await onUpdateSocialLinks(localSocialLinks) : true; if (ok !== false) { setFeedbackMsg('Social channel links updated successfully!'); setTimeout(() => setFeedbackMsg(''), 3000); } else { setFeedbackMsg(''); } }} style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
                 {feedbackMsg && (
                   <div style={{ padding: '0.65rem 1rem', background: '#ECFDF5', color: 'var(--accent-emerald)', borderRadius: 'var(--radius-sm)', fontSize: '0.85rem', fontWeight: '700', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                     <CheckCircle2 size={16} /> {feedbackMsg}
@@ -2879,22 +2890,6 @@ export default function AdminWorkspace({
                   />
                   <div style={{ fontSize: '0.75rem', color: 'var(--text-subtle)', marginTop: '0.25rem' }}>
                     Supports handle/username (e.g. @publicspark / publicspark) or full URL.
-                  </div>
-                </div>
-
-                <div>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem', fontWeight: '700', marginBottom: '0.4rem', color: '#FF0000' }}>
-                    <YouTubeIcon size={16} color="#FF0000" /> YouTube Channel Handle or URL
-                  </label>
-                  <input
-                    type="text"
-                    value={localSocialLinks.youtube || ''}
-                    onChange={(e) => setLocalSocialLinks({ ...localSocialLinks, youtube: e.target.value })}
-                    placeholder="Enter Channel Handle (e.g. @publicspark) or full YouTube Channel URL"
-                    style={{ width: '100%', padding: '0.6rem 0.8rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-medium)', background: 'var(--bg-main)', color: 'var(--text-main)', fontSize: '0.875rem' }}
-                  />
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-subtle)', marginTop: '0.25rem' }}>
-                    Supports @handle (e.g. @publicspark) or full YouTube channel URL.
                   </div>
                 </div>
 

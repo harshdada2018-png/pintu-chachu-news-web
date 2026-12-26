@@ -1548,9 +1548,20 @@ async function handleApiRequest(request, env, context = null) {
       const key = path === '/api/presets' ? 'presets' : 'settings';
       if (request.method === 'GET') {
         const data = await getKv(db, key, {});
-        const cacheHdr = publicCacheHeaders(request);
+        const cacheHdr = { 'Cache-Control': 'no-store', 'Vary': 'Authorization' };
         if (path === '/api/presets') return jsonResponse(data, 200, cacheHdr);
         const section = path.split('/').pop();
+        if (section === 'social') {
+          const src = (data.social && typeof data.social === 'object') ? data.social : data;
+          const socialPayload = {
+            whatsapp: typeof src?.whatsapp === 'string' ? src.whatsapp : 'https://whatsapp.com',
+            instagram: typeof src?.instagram === 'string' ? src.instagram : 'https://instagram.com',
+            facebook: typeof src?.facebook === 'string' ? src.facebook : 'https://facebook.com',
+            twitter: typeof src?.twitter === 'string' ? src.twitter : 'https://x.com',
+            youtube: typeof src?.youtube === 'string' ? src.youtube : 'https://youtube.com',
+          };
+          return jsonResponse(socialPayload, 200, cacheHdr);
+        }
         return jsonResponse(data[section] || data || {}, 200, cacheHdr);
       }
       if (request.method === 'POST') {
@@ -1561,7 +1572,17 @@ async function handleApiRequest(request, env, context = null) {
         const body = await request.json();
         const existing = await getKv(db, 'settings', {});
         const section = path.split('/').pop();
-        existing[section] = body;
+        if (section === 'social') {
+          existing.social = {
+            whatsapp: String(body?.whatsapp ?? '').trim(),
+            instagram: String(body?.instagram ?? '').trim(),
+            facebook: String(body?.facebook ?? '').trim(),
+            twitter: String(body?.twitter ?? '').trim(),
+            youtube: String(body?.youtube ?? '').trim(),
+          };
+        } else {
+          existing[section] = body;
+        }
 
         if ((section === 'monetization' || section === 'ads') && body && body.slots && typeof body.slots === 'object') {
           const history = await getKv(db, 'ad_history', []);

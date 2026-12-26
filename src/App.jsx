@@ -567,26 +567,46 @@ export default function App() {
     setIsToastOpen(true);
   };
 
-  const handleUpdateSocialLinks = (updatedLinks) => {
-    setSocialLinks(updatedLinks);
-    localStorage.setItem('ps_social_links', JSON.stringify(updatedLinks));
+  const pickSocialLinks = (raw) => ({
+    whatsapp: typeof raw?.whatsapp === 'string' ? raw.whatsapp : DEFAULT_SOCIAL_LINKS.whatsapp,
+    instagram: typeof raw?.instagram === 'string' ? raw.instagram : DEFAULT_SOCIAL_LINKS.instagram,
+    facebook: typeof raw?.facebook === 'string' ? raw.facebook : DEFAULT_SOCIAL_LINKS.facebook,
+    twitter: typeof raw?.twitter === 'string' ? raw.twitter : DEFAULT_SOCIAL_LINKS.twitter,
+    youtube: typeof raw?.youtube === 'string' ? raw.youtube : DEFAULT_SOCIAL_LINKS.youtube,
+  });
 
-    fetch('/api/settings/social', {
-      method: 'POST',
-      headers: { 
-        'Content-Type': 'application/json',
-        ...getAuthHeaders()
-      },
-      body: JSON.stringify(updatedLinks)
-    })
-    .then(res => res.json())
-    .then(data => {
-      console.log('Backend Social Links persisted:', data);
-    })
-    .catch(err => console.error('Error persisting social links to backend:', err));
-
-    setToastMessage('Social Media Channel URLs saved to Backend Server!');
-    setIsToastOpen(true);
+  const handleUpdateSocialLinks = async (updatedLinks) => {
+    const cleanLinks = pickSocialLinks(updatedLinks);
+    try {
+      const res = await fetch('/api/settings/social', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...getAuthHeaders()
+        },
+        body: JSON.stringify(cleanLinks)
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data?.success === false) {
+        const errMsg = res.status === 401
+          ? 'Session expired. Please log in again to save Social Links.'
+          : (data?.error || `Failed to save social links (HTTP ${res.status})`);
+        setToastMessage(errMsg);
+        setIsToastOpen(true);
+        return false;
+      }
+      const savedLinks = pickSocialLinks(data?.settings || cleanLinks);
+      setSocialLinks(savedLinks);
+      localStorage.setItem('ps_social_links', JSON.stringify(savedLinks));
+      setToastMessage('Social Media Channel URLs saved to Backend Server!');
+      setIsToastOpen(true);
+      return true;
+    } catch (err) {
+      console.error('Error persisting social links to backend:', err);
+      setToastMessage('Network error while saving social links.');
+      setIsToastOpen(true);
+      return false;
+    }
   };
 
   const handleUpdateCategories = (updatedCategories) => {
@@ -607,12 +627,13 @@ export default function App() {
 
   // Initial sync from backend server for social links & categories
   useEffect(() => {
-    fetch('/api/settings/social')
+    fetch('/api/settings/social', { cache: 'no-store' })
       .then(res => res.json())
       .then(data => {
         if (data && typeof data === 'object' && Object.keys(data).length > 0) {
-          setSocialLinks(data);
-          localStorage.setItem('ps_social_links', JSON.stringify(data));
+          const clean = pickSocialLinks(data);
+          setSocialLinks(clean);
+          localStorage.setItem('ps_social_links', JSON.stringify(clean));
         }
       })
       .catch(err => console.warn('[Backend Sync] Social links offline fallback:', err.message));
