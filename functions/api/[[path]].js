@@ -1273,7 +1273,7 @@ export async function onRequest(context) {
     return new Response(null, { status: 204, headers: getCorsHeadersForRequest(request) });
   }
 
-  const response = await handleApiRequest(request, env);
+  const response = await handleApiRequest(request, env, context);
   const allowedOrigin = resolveAllowedOrigin(request);
   const headers = new Headers(response.headers);
   if (allowedOrigin) {
@@ -1292,7 +1292,7 @@ export async function onRequest(context) {
   });
 }
 
-async function handleApiRequest(request, env) {
+async function handleApiRequest(request, env, context = null) {
 
   const url = new URL(request.url);
   const path = url.pathname;
@@ -2986,7 +2986,7 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
     }
 
     // 15. Gemini + Render FFmpeg TTS Endpoint with Multi-D1 Shards, CDN Edge Cache & HTTP 206 Streaming
-    if (request.method === 'GET' && path.startsWith('/api/tts/audio/')) {
+    if ((request.method === 'GET' || request.method === 'HEAD') && path.startsWith('/api/tts/audio/')) {
       const cacheKey = decodeURIComponent(path.slice('/api/tts/audio/'.length));
       const langHint = normalizeLang(url.searchParams.get('lang') || parseAudioLangFromCacheKey(cacheKey) || 'hi');
       const rangeHeader = request.headers.get('Range');
