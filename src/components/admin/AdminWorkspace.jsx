@@ -63,6 +63,12 @@ const XTwitterIcon = ({ size = 16, color = 'currentColor' }) => (
   </svg>
 );
 
+const YouTubeIcon = ({ size = 16, color = 'currentColor' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill={color}>
+    <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z" />
+  </svg>
+);
+
 import { DEFAULT_NEWSROOM_CATEGORIES } from '../../services/taxonomyService';
 import { getCachedCategories, saveCategoriesToCache, getCachedNews, saveNewsToCache } from '../../services/cacheService';
 import { SUPPORTED_LANGUAGES } from '../../services/translationService';
@@ -1332,11 +1338,13 @@ export default function AdminWorkspace({
   const [audioModalArticle, setAudioModalArticle] = useState(null);
 
   const [localSocialLinks, setLocalSocialLinks] = useState(() => {
-    return socialLinks || {
+    return {
       whatsapp: 'https://whatsapp.com',
       instagram: 'https://instagram.com',
       facebook: 'https://facebook.com',
-      twitter: 'https://x.com'
+      twitter: 'https://x.com',
+      youtube: 'https://youtube.com',
+      ...(socialLinks || {})
     };
   });
 
@@ -2875,6 +2883,22 @@ export default function AdminWorkspace({
                 </div>
 
                 <div>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem', fontWeight: '700', marginBottom: '0.4rem', color: '#FF0000' }}>
+                    <YouTubeIcon size={16} color="#FF0000" /> YouTube Channel Handle or URL
+                  </label>
+                  <input
+                    type="text"
+                    value={localSocialLinks.youtube || ''}
+                    onChange={(e) => setLocalSocialLinks({ ...localSocialLinks, youtube: e.target.value })}
+                    placeholder="Enter Channel Handle (e.g. @publicspark) or full YouTube Channel URL"
+                    style={{ width: '100%', padding: '0.6rem 0.8rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-medium)', background: 'var(--bg-main)', color: 'var(--text-main)', fontSize: '0.875rem' }}
+                  />
+                  <div style={{ fontSize: '0.75rem', color: 'var(--text-subtle)', marginTop: '0.25rem' }}>
+                    Supports @handle (e.g. @publicspark) or full YouTube channel URL.
+                  </div>
+                </div>
+
+                <div>
                   <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem', fontWeight: '700', marginBottom: '0.4rem', color: '#1877F2' }}>
                     <FacebookIcon size={16} /> Facebook Page URL, Phone Number or Handle
                   </label>
@@ -2903,6 +2927,22 @@ export default function AdminWorkspace({
                   />
                   <div style={{ fontSize: '0.75rem', color: 'var(--text-subtle)', marginTop: '0.25rem' }}>
                     Supports handle/username (e.g. @publicspark / publicspark) or full URL.
+                  </div>
+                </div>
+
+                <div>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem', fontWeight: '700', marginBottom: '0.4rem', color: '#FF0000' }}>
+                    <YouTubeIcon size={16} color="#FF0000" /> YouTube Channel Handle or URL
+                  </label>
+                  <input
+                    type="text"
+                    value={localSocialLinks.youtube || ''}
+                    onChange={(e) => setLocalSocialLinks({ ...localSocialLinks, youtube: e.target.value })}
+                    placeholder="Enter Channel Handle (e.g. @publicspark) or full YouTube Channel URL"
+                    style={{ width: '100%', padding: '0.6rem 0.8rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-medium)', background: 'var(--bg-main)', color: 'var(--text-main)', fontSize: '0.875rem' }}
+                  />
+                  <div style={{ fontSize: '0.75rem', color: 'var(--text-subtle)', marginTop: '0.25rem' }}>
+                    Supports @handle (e.g. @publicspark) or full YouTube channel URL.
                   </div>
                 </div>
 

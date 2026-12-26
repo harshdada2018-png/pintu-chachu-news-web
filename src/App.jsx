@@ -60,6 +60,12 @@ const XTwitterIcon = ({ size = 18, color = '#ffffff' }) => (
   </svg>
 );
 
+const YouTubeIcon = ({ size = 18, color = '#ffffff' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill={color}>
+    <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
+  </svg>
+);
+
 function formatSeoDocumentTitle(rawTitle) {
   const clean = String(rawTitle || 'PUBLIC SPARK').replace(/\s+/g, ' ').trim();
   if (clean.length <= 52) return `${clean} - PUBLIC SPARK`;
@@ -378,7 +384,8 @@ export default function App() {
     whatsapp: 'https://whatsapp.com',
     instagram: 'https://instagram.com',
     facebook: 'https://facebook.com',
-    twitter: 'https://x.com'
+    twitter: 'https://x.com',
+    youtube: 'https://youtube.com'
   };
 
   const DEFAULT_TYPOGRAPHY = {
@@ -724,6 +731,14 @@ export default function App() {
     if (/^https?:\/\//i.test(trimmed)) return trimmed;
     const handle = trimmed.replace(/^@/, '');
     return handle ? `https://x.com/${handle}` : 'https://x.com';
+  };
+
+  const getFormattedYouTubeLink = (input) => {
+    if (!input) return 'https://youtube.com';
+    const trimmed = input.trim();
+    if (/^https?:\/\//i.test(trimmed)) return trimmed;
+    const handle = trimmed.replace(/^@/, '');
+    return handle ? `https://youtube.com/@${handle}` : 'https://youtube.com';
   };
 
   // Global Taxonomy Categories State
@@ -2293,6 +2308,31 @@ export default function App() {
                   onMouseLeave={(e) => e.currentTarget.style.transform = 'translateY(0)'}
                 >
                   <XTwitterIcon size={20} color="#ffffff" />
+                </a>
+
+                {/* YouTube */}
+                <a 
+                  href={getFormattedYouTubeLink(socialLinks.youtube)} 
+                  target="_blank" 
+                  rel="noopener noreferrer" 
+                  style={{ 
+                    display: 'inline-flex', 
+                    alignItems: 'center', 
+                    justifyContent: 'center', 
+                    width: '44px', 
+                    height: '44px', 
+                    borderRadius: '50%', 
+                    background: '#FF0000', 
+                    color: '#ffffff', 
+                    boxShadow: '0 2px 8px rgba(255, 0, 0, 0.28)',
+                    transition: 'transform 0.2s ease',
+                    textDecoration: 'none'
+                  }}
+                  title="Subscribe on YouTube"
+                  onMouseEnter={(e) => e.currentTarget.style.transform = 'translateY(-3px)'}
+                  onMouseLeave={(e) => e.currentTarget.style.transform = 'translateY(0)'}
+                >
+                  <YouTubeIcon size={20} color="#ffffff" />
                 </a>
               </div>
             </div>

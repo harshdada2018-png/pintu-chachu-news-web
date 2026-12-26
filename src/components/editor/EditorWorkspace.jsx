@@ -116,9 +116,9 @@ export default function EditorWorkspace({
     if (!file) return;
     setIsUploadingImage(true);
     try {
-      const url = await uploadCompressedImageFile(file, selectedArticle?.id || 'editor');
-      if (url) {
-        setEditedImage(url);
+      const res = await uploadCompressedImageFile(file, selectedArticle?.id || 'editor');
+      if (res?.url) {
+        setEditedImage(res.url);
         if (onShowToast) onShowToast('Image uploaded to ImgBB and attached to story.');
       }
     } catch (err) {
