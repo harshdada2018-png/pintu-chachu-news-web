@@ -2,10 +2,11 @@ import React, { useState, useEffect } from 'react';
 import { 
   HardDrive, Database, ShieldAlert, Trash2, RefreshCw, CheckCircle2, CheckCircle,
   Zap, Server, Globe, Layers, ExternalLink, Copy, Check, FileCode,
-  Download, Send, Mail, Calendar, Clock, ShieldCheck, Archive, AlertCircle, AlertTriangle, Volume2
+  Download, Send, Mail, Calendar, Clock, ShieldCheck, Archive, AlertCircle, AlertTriangle, Volume2, Upload
 } from 'lucide-react';
 import { getClientStorageStats, purgeClientCache } from '../../services/cacheService';
 import { getAuthHeaders } from '../../services/authClient';
+import { parseBackupArchiveFile } from '../../utils/backupRestoreParser';
 
 export default function StorageSettings() {
   const [activeSubSection, setActiveSubSection] = useState('backups'); // 'backups' | 'storage' | 'seo'
@@ -23,6 +24,11 @@ export default function StorageSettings() {
   const [deliveryEmailInput, setDeliveryEmailInput] = useState('');
   const [scheduleFrequencyInput, setScheduleFrequencyInput] = useState('daily');
   const [autoEmailEnabledInput, setAutoEmailEnabledInput] = useState(true);
+
+  // Restore Backup Upload State
+  const [restoreCandidate, setRestoreCandidate] = useState(null);
+  const [restoreConfirmText, setRestoreConfirmText] = useState('');
+  const [restoreBusy, setRestoreBusy] = useState(false);
 
   // Storage Monitor & Cache State (Legacy)
   const [loading, setLoading] = useState(false);
@@ -902,6 +908,179 @@ export default function StorageSettings() {
               <span>node server/cli/restore-backup.js &lt;backup-filename.zip&gt;</span>
               <span style={{ color: '#94a3b8', fontSize: '0.75rem' }}>or: npm run restore-backup</span>
             </div>
+          </div>
+
+          {/* Upload & Restore Backup to Live Database */}
+          <div style={{
+            background: '#fff',
+            border: '1px solid #e2e8f0',
+            borderRadius: '4px',
+            padding: '1.5rem'
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '1rem' }}>
+              <div>
+                <h4 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 800, color: '#0f172a', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                  Upload &amp; Restore Backup (.ZIP / .JSON)
+                </h4>
+                <p style={{ margin: '0.35rem 0 0', fontSize: '0.8rem', color: '#64748b' }}>
+                  Select <code style={{ fontSize: '0.78rem' }}>PublicSpark_5Day_Backup.zip</code> from Google Drive (or <code style={{ fontSize: '0.78rem' }}>2_database_backup.zip</code>) to restore articles, categories, translations, staff, and settings directly to the live database.
+                </p>
+              </div>
+              <label style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.5rem',
+                padding: '0.65rem 1.15rem',
+                minHeight: '44px',
+                borderRadius: '4px',
+                border: '1px solid #cbd5e1',
+                background: '#f8fafc',
+                color: '#0f172a',
+                fontSize: '0.85rem',
+                fontWeight: 700,
+                cursor: restoreBusy ? 'not-allowed' : 'pointer',
+                whiteSpace: 'nowrap'
+              }}>
+                <Upload size={16} />
+                Select Backup File
+                <input
+                  type="file"
+                  accept=".zip,.json"
+                  disabled={restoreBusy}
+                  style={{ display: 'none' }}
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!file) return;
+                    setBackupFeedback(null);
+                    setRestoreConfirmText('');
+                    try {
+                      const parsed = await parseBackupArchiveFile(file);
+                      setRestoreCandidate({
+                        fileName: file.name,
+                        fileSizeKb: Math.max(1, Math.round(file.size / 1024)),
+                        summaryText: parsed.summaryText,
+                        datasets: parsed.datasets
+                      });
+                    } catch (err) {
+                      setRestoreCandidate(null);
+                      setBackupFeedback({ type: 'error', text: err?.message || 'Failed to read backup archive.' });
+                    }
+                  }}
+                />
+              </label>
+            </div>
+
+            {restoreCandidate && (
+              <div style={{
+                marginTop: '1rem',
+                padding: '1rem',
+                background: '#fffbeb',
+                border: '1px solid #fde68a',
+                borderRadius: '4px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.75rem'
+              }}>
+                <div style={{ fontSize: '0.85rem', fontWeight: 800, color: '#92400e', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                  <AlertTriangle size={16} />
+                  Ready to Restore: {restoreCandidate.fileName} ({restoreCandidate.fileSizeKb} KB)
+                </div>
+                <div style={{ fontSize: '0.8rem', color: '#78350f', display: 'flex', flexWrap: 'wrap', gap: '0.75rem' }}>
+                  <span>Articles: <strong>{Array.isArray(restoreCandidate.datasets.articles) ? restoreCandidate.datasets.articles.length : 0}</strong></span>
+                  <span>Categories: <strong>{Array.isArray(restoreCandidate.datasets.categories) ? restoreCandidate.datasets.categories.length : 0}</strong></span>
+                  <span>Translations: <strong>{Array.isArray(restoreCandidate.datasets.translations) ? restoreCandidate.datasets.translations.length : 0}</strong></span>
+                  <span>Staff: <strong>{Array.isArray(restoreCandidate.datasets.staff) ? restoreCandidate.datasets.staff.length : 0}</strong></span>
+                  <span>Tables Found: <strong>{Object.keys(restoreCandidate.datasets).length}</strong></span>
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.75rem' }}>
+                  <input
+                    type="text"
+                    value={restoreConfirmText}
+                    onChange={(e) => setRestoreConfirmText(e.target.value)}
+                    placeholder="Type RESTORE to confirm"
+                    style={{
+                      padding: '0.55rem 0.8rem',
+                      minHeight: '44px',
+                      borderRadius: '4px',
+                      border: '1px solid #d97706',
+                      background: '#fff',
+                      color: '#0f172a',
+                      fontSize: '0.85rem',
+                      minWidth: '200px',
+                      flex: '1 1 200px'
+                    }}
+                  />
+                  <button
+                    type="button"
+                    disabled={restoreBusy || restoreConfirmText.trim() !== 'RESTORE'}
+                    onClick={async () => {
+                      setRestoreBusy(true);
+                      setBackupFeedback(null);
+                      try {
+                        const res = await fetch('/api/admin/restore-backup', {
+                          method: 'POST',
+                          headers: {
+                            'Content-Type': 'application/json',
+                            ...getAuthHeaders()
+                          },
+                          body: JSON.stringify({
+                            confirmRestore: 'RESTORE',
+                            datasets: restoreCandidate.datasets
+                          })
+                        });
+                        const data = await res.json().catch(() => ({}));
+                        if (!res.ok || !data?.success) {
+                          throw new Error(data?.error || `Restore failed (HTTP ${res.status})`);
+                        }
+                        const r = data.restored || {};
+                        setBackupFeedback({
+                          type: 'success',
+                          text: `Backup restored to live database! Articles: ${r.articles || 0}, Categories: ${r.categories || 0}, Translations: ${r.translations || 0}, KV Tables: ${(r.kvKeys || []).length}. Reload page to see restored data.`
+                        });
+                        setRestoreCandidate(null);
+                        setRestoreConfirmText('');
+                      } catch (err) {
+                        setBackupFeedback({ type: 'error', text: err?.message || 'Backup restore failed.' });
+                      } finally {
+                        setRestoreBusy(false);
+                      }
+                    }}
+                    style={{
+                      padding: '0.6rem 1.15rem',
+                      minHeight: '44px',
+                      borderRadius: '4px',
+                      border: 'none',
+                      background: restoreConfirmText.trim() === 'RESTORE' && !restoreBusy ? '#991b1b' : '#cbd5e1',
+                      color: '#fff',
+                      fontSize: '0.85rem',
+                      fontWeight: 700,
+                      cursor: restoreConfirmText.trim() === 'RESTORE' && !restoreBusy ? 'pointer' : 'not-allowed'
+                    }}
+                  >
+                    {restoreBusy ? 'Restoring Database...' : 'Confirm & Restore Now'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={restoreBusy}
+                    onClick={() => { setRestoreCandidate(null); setRestoreConfirmText(''); }}
+                    style={{
+                      padding: '0.6rem 1rem',
+                      minHeight: '44px',
+                      borderRadius: '4px',
+                      border: '1px solid #cbd5e1',
+                      background: '#fff',
+                      color: '#334155',
+                      fontSize: '0.85rem',
+                      fontWeight: 600,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
         </div>

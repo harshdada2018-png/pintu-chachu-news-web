@@ -3746,6 +3746,97 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
       });
     }
 
+    // 19. Admin/Developer Disaster Recovery Restore (Upload Backup Datasets to D1)
+    if (request.method === 'POST' && path === '/api/admin/restore-backup') {
+      const session = await getAuthSession(request, env);
+      if (!session || !['admin', 'developer'].includes(session.role)) {
+        return jsonResponse({ success: false, error: 'Forbidden: Admin or Developer access required.' }, 403);
+      }
+      const body = await request.json().catch(() => null);
+      if (!body || body.confirmRestore !== 'RESTORE' || !body.datasets || typeof body.datasets !== 'object') {
+        return jsonResponse({ success: false, error: 'Invalid restore payload or missing RESTORE confirmation.' }, 400);
+      }
+
+      const ds = body.datasets;
+      const restored = { articles: 0, categories: 0, translations: 0, kvKeys: [] };
+
+      if (Array.isArray(ds.articles)) {
+        await db.prepare('DELETE FROM articles').run();
+        const stmt = db.prepare('INSERT INTO articles (id, slug, category_id, status, published_at, updated_at, data_json) VALUES (?, ?, ?, ?, ?, ?, ?)');
+        const batch = [];
+        for (const art of ds.articles) {
+          if (!art || !art.id) continue;
+          const id = String(art.id);
+          const slug = String(art.slug || generateSafeArticleSlug(art.title, id));
+          const catId = String(art.categoryId || 'india');
+          const status = String(art.status || 'published');
+          const pubAt = String(art.publishedAt || art.createdAt || new Date().toISOString());
+          const updAt = String(art.updatedAt || pubAt);
+          batch.push(stmt.bind(id, slug, catId, status, pubAt, updAt, JSON.stringify(art)));
+          if (batch.length >= 40) {
+            await db.batch(batch.splice(0, batch.length));
+          }
+          restored.articles++;
+        }
+        if (batch.length > 0) await db.batch(batch);
+      }
+
+      if (Array.isArray(ds.categories)) {
+        await db.prepare('DELETE FROM categories').run();
+        const stmt = db.prepare('INSERT INTO categories (id, name_en, slug, sort_order) VALUES (?, ?, ?, ?)');
+        const batch = [];
+        ds.categories.forEach((cat, idx) => {
+          if (!cat || !cat.id) return;
+          batch.push(stmt.bind(
+            String(cat.id),
+            String(cat.name_en || cat.name || cat.id),
+            String(cat.slug || cat.id),
+            Number(cat.sort_order ?? idx)
+          ));
+          restored.categories++;
+        });
+        if (batch.length > 0) await db.batch(batch);
+      }
+
+      if (Array.isArray(ds.translations)) {
+        await db.prepare('DELETE FROM translations').run();
+        const stmt = db.prepare('INSERT INTO translations (cache_key, article_id, lang, title, summary, highlights_json, body, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+        const batch = [];
+        for (const tr of ds.translations) {
+          if (!tr || !tr.cache_key) continue;
+          const hl = typeof tr.highlights_json === 'string'
+            ? tr.highlights_json
+            : JSON.stringify(Array.isArray(tr.highlights) ? tr.highlights : []);
+          batch.push(stmt.bind(
+            String(tr.cache_key),
+            String(tr.article_id || ''),
+            String(tr.lang || 'en'),
+            String(tr.title || ''),
+            String(tr.summary || ''),
+            hl,
+            String(tr.body || ''),
+            String(tr.status || 'done'),
+            String(tr.created_at || new Date().toISOString())
+          ));
+          if (batch.length >= 40) {
+            await db.batch(batch.splice(0, batch.length));
+          }
+          restored.translations++;
+        }
+        if (batch.length > 0) await db.batch(batch);
+      }
+
+      const kvKeys = ['settings', 'presets', 'poll', 'staff', 'confidential_tips', 'grievances', 'ad_history', 'media_library'];
+      for (const k of kvKeys) {
+        if (ds[k] !== undefined) {
+          await setKv(db, k, ds[k]);
+          restored.kvKeys.push(k);
+        }
+      }
+
+      return jsonResponse({ success: true, restored });
+    }
+
     return jsonResponse({ error: 'Endpoint not found on Cloudflare Edge API' }, 404);
   } catch (err) {
     return jsonResponse({ success: false, error: err.message || 'Internal Edge Error' }, 500);
