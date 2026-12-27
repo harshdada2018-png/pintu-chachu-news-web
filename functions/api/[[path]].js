@@ -615,7 +615,64 @@ async function translateMyMemorySingle(chunk, tl, sl) {
   throw new Error('MyMemory returned empty or unchanged text');
 }
 
+function splitByEncodedByteLimit(text, maxEncodedBytes = 1200) {
+  const raw = String(text || '');
+  if (!raw.trim()) return [];
+  if (encodeURIComponent(raw).length <= maxEncodedBytes) return [raw];
+
+  const pieces = [];
+  const paragraphs = raw.split(/(\n+)/);
+  let current = '';
+
+  const pushPiece = (val) => {
+    if (val) pieces.push(val);
+  };
+
+  for (const part of paragraphs) {
+    if (!part) continue;
+    const candidate = current + part;
+    if (encodeURIComponent(candidate).length <= maxEncodedBytes) {
+      current = candidate;
+      continue;
+    }
+    if (current) {
+      pushPiece(current);
+      current = '';
+    }
+    if (encodeURIComponent(part).length <= maxEncodedBytes) {
+      current = part;
+      continue;
+    }
+    const tokens = part.split(/([।.?!]\s+|\s+)/);
+    for (const tok of tokens) {
+      if (!tok) continue;
+      if (encodeURIComponent(current + tok).length <= maxEncodedBytes) {
+        current += tok;
+      } else {
+        if (current) pushPiece(current);
+        if (encodeURIComponent(tok).length <= maxEncodedBytes) {
+          current = tok;
+        } else {
+          let sub = '';
+          for (const ch of tok) {
+            if (encodeURIComponent(sub + ch).length > maxEncodedBytes) {
+              if (sub) pushPiece(sub);
+              sub = ch;
+            } else {
+              sub += ch;
+            }
+          }
+          current = sub;
+        }
+      }
+    }
+  }
+  if (current) pushPiece(current);
+  return pieces;
+}
+
 async function translateGoogleGtxSingle(chunk, tl, sl) {
+  if (!String(chunk || '').trim()) return chunk;
   try {
     const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}&dt=t&q=${encodeURIComponent(chunk)}`;
     const res = await fetch(url, {
@@ -630,10 +687,7 @@ async function translateGoogleGtxSingle(chunk, tl, sl) {
     }
     throw new Error('GTX returned unchanged text');
   } catch (_gtxErr) {
-    if (String(chunk).length <= 480) {
-      return translateMyMemorySingle(chunk, tl, sl).catch(() => chunk);
-    }
-    const subParts = String(chunk).match(/.{1,450}(\s|$)/gs) || [chunk];
+    const subParts = splitByEncodedByteLimit(chunk, 420);
     const out = [];
     for (const part of subParts) {
       out.push(await translateMyMemorySingle(part, tl, sl).catch(() => part));
@@ -647,29 +701,19 @@ async function translateGoogleGtx(text, targetLang, sourceLang = 'auto') {
   if (!raw.trim()) return '';
   const tl = normalizeLang(targetLang);
   const sl = sourceLang && sourceLang !== 'auto' ? normalizeLang(sourceLang) : 'auto';
-  if (raw.length <= 1600) return translateGoogleGtxSingle(raw, tl, sl);
+  const chunks = splitByEncodedByteLimit(raw, 1200);
+  if (chunks.length === 0) return raw;
+  if (chunks.length === 1) return translateGoogleGtxSingle(chunks[0], tl, sl);
 
-  const paragraphs = raw.split(/\n+/);
-  const chunks = [];
-  let cur = '';
-  for (const p of paragraphs) {
-    if (p.length > 1500) {
-      if (cur) { chunks.push(cur); cur = ''; }
-      for (let i = 0; i < p.length; i += 1500) chunks.push(p.slice(i, i + 1500));
-    } else if ((cur + '\n' + p).length > 1500) {
-      if (cur) chunks.push(cur);
-      cur = p;
-    } else {
-      cur = cur ? `${cur}\n${p}` : p;
+  const out = new Array(chunks.length);
+  for (let i = 0; i < chunks.length; i += 4) {
+    const batch = chunks.slice(i, i + 4);
+    const results = await Promise.all(batch.map(ch => translateGoogleGtxSingle(ch, tl, sl)));
+    for (let j = 0; j < results.length; j++) {
+      out[i + j] = results[j];
     }
   }
-  if (cur) chunks.push(cur);
-
-  const out = [];
-  for (const ch of chunks) {
-    out.push(await translateGoogleGtxSingle(ch, tl, sl));
-  }
-  return out.join('\n\n');
+  return out.join('');
 }
 
 async function callGeminiEdge(prompt, apiKey, isJson = false, timeoutMs = 8000) {

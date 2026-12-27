@@ -82,6 +82,57 @@ function normalizeTargetLangCode(lang) {
   return raw.toLowerCase() === 'zh-tw' ? 'zh-TW' : raw.toLowerCase();
 }
 
+function splitByEncodedByteLimit(text, maxEncodedBytes = 1200) {
+  const raw = String(text || '');
+  if (!raw.trim()) return [];
+  if (encodeURIComponent(raw).length <= maxEncodedBytes) return [raw];
+
+  const pieces = [];
+  const paragraphs = raw.split(/(\n+)/);
+  let current = '';
+
+  for (const part of paragraphs) {
+    if (!part) continue;
+    if (encodeURIComponent(current + part).length <= maxEncodedBytes) {
+      current += part;
+      continue;
+    }
+    if (current) {
+      pieces.push(current);
+      current = '';
+    }
+    if (encodeURIComponent(part).length <= maxEncodedBytes) {
+      current = part;
+      continue;
+    }
+    const tokens = part.split(/([।.?!]\s+|\s+)/);
+    for (const tok of tokens) {
+      if (!tok) continue;
+      if (encodeURIComponent(current + tok).length <= maxEncodedBytes) {
+        current += tok;
+      } else {
+        if (current) pieces.push(current);
+        if (encodeURIComponent(tok).length <= maxEncodedBytes) {
+          current = tok;
+        } else {
+          let sub = '';
+          for (const ch of tok) {
+            if (encodeURIComponent(sub + ch).length > maxEncodedBytes) {
+              if (sub) pieces.push(sub);
+              sub = ch;
+            } else {
+              sub += ch;
+            }
+          }
+          current = sub;
+        }
+      }
+    }
+  }
+  if (current) pieces.push(current);
+  return pieces;
+}
+
 async function translateViaBrowserGtx(text, targetLang, sourceLang = 'auto') {
   const clean = String(text || '').trim();
   if (!clean) return '';
@@ -89,17 +140,23 @@ async function translateViaBrowserGtx(text, targetLang, sourceLang = 'auto') {
   const sl = sourceLang && sourceLang !== 'auto' ? normalizeTargetLangCode(sourceLang) : 'auto';
   if (sl === tl) return clean;
   try {
-    const chunks = clean.length <= 1500 ? [clean] : (clean.match(/.{1,1400}(\s|$)/gs) || [clean]);
-    const out = [];
-    for (const ch of chunks) {
-      const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}&dt=t&q=${encodeURIComponent(ch)}`;
-      const res = await fetchWithTimeout(url, { method: 'GET' }, 8000);
-      if (!res.ok) return clean;
-      const data = await res.json();
-      if (Array.isArray(data) && Array.isArray(data[0])) {
-        out.push(data[0].map(seg => (Array.isArray(seg) ? seg[0] : '')).join(''));
-      } else {
-        out.push(ch);
+    const chunks = splitByEncodedByteLimit(clean, 1200);
+    const out = new Array(chunks.length);
+    for (let i = 0; i < chunks.length; i += 4) {
+      const batch = chunks.slice(i, i + 4);
+      const results = await Promise.all(batch.map(async (ch) => {
+        if (!ch.trim()) return ch;
+        const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}&dt=t&q=${encodeURIComponent(ch)}`;
+        const res = await fetchWithTimeout(url, { method: 'GET' }, 8000);
+        if (!res.ok) return ch;
+        const data = await res.json();
+        if (Array.isArray(data) && Array.isArray(data[0])) {
+          return data[0].map(seg => (Array.isArray(seg) ? seg[0] : '')).join('') || ch;
+        }
+        return ch;
+      }));
+      for (let j = 0; j < results.length; j++) {
+        out[i + j] = results[j];
       }
     }
     const joined = out.join('').trim();
