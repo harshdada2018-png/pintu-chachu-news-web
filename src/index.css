@@ -3623,7 +3623,13 @@ ins.adsbygoogle[data-ad-status="unfilled"] {
 
 @media (max-width: 768px) {
   .article-reading-progress-track {
-    top: 52px; /* Pins cleanly beneath the 52px sovereign mobile app bar */
+    top: 52px; /* Pins cleanly beneath the 52px mobile app bar */
+  }
+}
+
+@media (max-width: 600px) {
+  .article-reading-progress-track {
+    top: 46px; /* Pins cleanly beneath the compact 46px mobile app bar */
   }
 }
 
