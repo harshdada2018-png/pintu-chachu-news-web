@@ -1026,6 +1026,40 @@ export default function DeveloperRescueDesk({ onShowToast }) {
         </div>
       </div>
 
+      {/* 1-Command CLI Disaster Restore Guide (Developer-Only) */}
+      <div style={{
+        background: '#f8fafc',
+        border: '1px solid #cbd5e1',
+        borderLeft: '4px solid #0f172a',
+        borderRadius: '0 4px 4px 0',
+        padding: '1.1rem 1.25rem'
+      }}>
+        <div style={{ fontSize: '0.85rem', fontWeight: 800, color: '#0f172a', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+          1-Command Disaster Recovery CLI
+        </div>
+        <div style={{ fontSize: '0.8rem', color: '#475569', marginTop: '0.35rem', lineHeight: 1.5 }}>
+          In the event of a catastrophic server crash or VPS migration, you can restore all articles, categories, staff accounts, 2FA credentials, and media files onto any fresh machine in 10 seconds with:
+        </div>
+        <div style={{
+          background: '#0f172a',
+          color: '#f8fafc',
+          padding: '0.65rem 0.9rem',
+          borderRadius: '3px',
+          fontFamily: 'monospace',
+          fontSize: '0.825rem',
+          marginTop: '0.5rem',
+          overflowX: 'auto',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: '0.75rem',
+          flexWrap: 'wrap'
+        }}>
+          <span>node server/cli/restore-backup.js &lt;backup-filename.zip&gt;</span>
+          <span style={{ color: '#94a3b8', fontSize: '0.75rem' }}>or: npm run restore-backup</span>
+        </div>
+      </div>
+
       {/* 2FA ENROLLMENT MODAL */}
       {setupModalOpen && setupData && (
         <div style={{
