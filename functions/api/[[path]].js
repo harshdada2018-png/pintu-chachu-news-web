@@ -1012,21 +1012,32 @@ async function translateOrGetArticleEdge(db, env, articleId, targetLang, overrid
   let tHighlights = rawHighlights;
   let tBody = '';
 
+  const effectiveSrc = (src === 'hi' && !/[\u0900-\u097F]/.test(`${rawTitle} ${rawBody}`) && /[a-zA-Z]{3,}/.test(`${rawTitle} ${rawBody}`))
+    ? 'auto'
+    : src;
+
   try {
-    const prompt = `Translate this complete news story accurately from ${src} to ${target}. Return strictly valid JSON with keys {"title", "summary", "highlights", "body"}. Preserve markdown formatting in body:\n${JSON.stringify({ title: rawTitle, summary: rawSummary, highlights: rawHighlights, body: rawBody })}`;
+    const prompt = `Translate this complete news story accurately from ${effectiveSrc} to ${target}. Return strictly valid JSON with keys {"title", "summary", "highlights", "body"}. Preserve markdown formatting in body:\n${JSON.stringify({ title: rawTitle, summary: rawSummary, highlights: rawHighlights, body: rawBody })}`;
     const rawAi = await callGeminiEdge(prompt, env.GEMINI_API_KEY, true, 14000);
-    const parsed = JSON.parse(rawAi.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim());
-    tTitle = parsed.title || '';
-    tSummary = parsed.summary || '';
+    const parsedRaw = JSON.parse(rawAi.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim());
+    const parsed = Array.isArray(parsedRaw) ? (parsedRaw[0] || {}) : (parsedRaw || {});
+    tTitle = String(parsed.title || '').trim();
+    tSummary = String(parsed.summary || '').trim();
     if (Array.isArray(parsed.highlights) && parsed.highlights.length > 0) tHighlights = parsed.highlights;
-    tBody = parsed.body || '';
+    tBody = String(parsed.body || '').trim();
+
+    const titleUnchanged = Boolean(rawTitle.trim()) && (!tTitle || tTitle === rawTitle.trim());
+    const bodyUnchanged = Boolean(rawBody.trim()) && (!tBody || tBody === rawBody.trim());
+    if (titleUnchanged && bodyUnchanged) {
+      throw new Error('Gemini returned empty or unchanged translation');
+    }
   } catch (_geminiErr) {
     const [gTitle, gSummary, gBody, gHl] = await Promise.all([
-      translateGoogleGtx(rawTitle, target, src).catch(() => rawTitle),
-      rawSummary ? translateGoogleGtx(rawSummary, target, src).catch(() => rawSummary) : Promise.resolve(''),
-      translateGoogleGtx(rawBody, target, src).catch(() => rawBody),
+      translateGoogleGtx(rawTitle, target, effectiveSrc).catch(() => rawTitle),
+      rawSummary ? translateGoogleGtx(rawSummary, target, effectiveSrc).catch(() => rawSummary) : Promise.resolve(''),
+      translateGoogleGtx(rawBody, target, effectiveSrc).catch(() => rawBody),
       rawHighlights.length > 0
-        ? Promise.all(rawHighlights.map(h => translateGoogleGtx(h, target, src).catch(() => h)))
+        ? Promise.all(rawHighlights.map(h => translateGoogleGtx(h, target, effectiveSrc).catch(() => h)))
         : Promise.resolve([])
     ]);
     tTitle = gTitle;

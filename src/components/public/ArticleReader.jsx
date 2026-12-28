@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Clock, Eye, Share2, Bookmark, ArrowLeft, ArrowRight, ShieldCheck, Flame, Radio, Languages, Loader2, Heart, Copy, Check, Send, X, ExternalLink, ThumbsUp, Lightbulb, Zap, Type, Sparkles, CheckCircle, RefreshCw, FileText, BookOpen, AlertCircle, Award, Calendar } from 'lucide-react';
 import TextToSpeech from './TextToSpeech';
 import VideoEmbedPlayer from './VideoEmbedPlayer';
-import MarkdownRenderer from '../../utils/markdownRenderer';
+import MarkdownRenderer, { getArticleImageStyles } from '../../utils/markdownRenderer';
 import PartnerUnit from '../common/PartnerUnit';
 import ArticleLink from '../common/ArticleLink';
 import { startViewSession, sendHeartbeat, endViewSession, toggleArticleLike, fetchArticleLikes } from '../../services/analyticsService';
@@ -762,14 +762,24 @@ export default function ArticleReader({ article, articles = [], onBack, onSelect
 
           {/* Hero Head Image (1 Top Image; Sub-Images appear inline between paragraphs) */}
           {(() => {
-            const firstGallery = Array.isArray(activeArticle.gallery_images) && activeArticle.gallery_images[0]
-              ? (typeof activeArticle.gallery_images[0] === 'string' ? activeArticle.gallery_images[0] : activeArticle.gallery_images[0]?.url)
+            const galleryArr = Array.isArray(activeArticle.gallery_images) ? activeArticle.gallery_images : [];
+            const firstGallery = galleryArr[0]
+              ? (typeof galleryArr[0] === 'string' ? galleryArr[0] : galleryArr[0]?.url)
               : '';
             const headImageUrl = activeArticle.featured_image || activeArticle.image || firstGallery || '';
             if (!headImageUrl) return null;
 
+            const matchedHead = galleryArr.find(g => (typeof g === 'string' ? g : g?.url) === headImageUrl);
+            const headMeta = matchedHead && typeof matchedHead === 'object' ? matchedHead : {};
+            const { figureStyle, imgStyle } = getArticleImageStyles({
+              size: headMeta.size || 'full',
+              fit: headMeta.fit || 'natural',
+              focalX: headMeta.focalX ?? 50,
+              focalY: headMeta.focalY ?? 50
+            });
+
             return (
-              <figure style={{ margin: '1.5rem 0', maxWidth: '100%', overflow: 'hidden' }}>
+              <figure style={figureStyle}>
                 <img
                   src={headImageUrl}
                   alt={activeArticle.title}
@@ -777,7 +787,7 @@ export default function ArticleReader({ article, articles = [], onBack, onSelect
                     const fig = e.currentTarget.closest('figure');
                     if (fig) fig.style.display = 'none';
                   }}
-                  style={{ width: '100%', maxHeight: '480px', objectFit: 'cover', borderRadius: 'var(--radius-md)', display: 'block' }}
+                  style={imgStyle}
                 />
 
                 {(activeArticle.image_caption || activeArticle.media_credits) && (
@@ -863,7 +873,15 @@ export default function ArticleReader({ article, articles = [], onBack, onSelect
                   const g = typeof raw === 'string' ? { url: raw, caption: '', afterParagraph: '' } : raw;
                   if (g && g.url && !seen.has(g.url)) {
                     seen.add(g.url);
-                    subList.push({ url: g.url, caption: g.caption || '', afterParagraph: g.afterParagraph || '' });
+                    subList.push({
+                      url: g.url,
+                      caption: g.caption || '',
+                      afterParagraph: g.afterParagraph || '',
+                      size: g.size || 'full',
+                      fit: g.fit || 'natural',
+                      focalX: g.focalX ?? 50,
+                      focalY: g.focalY ?? 50
+                    });
                   }
                 }
                 return subList;

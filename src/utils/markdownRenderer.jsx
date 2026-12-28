@@ -1,23 +1,67 @@
 import React, { useState } from 'react';
 
-function InlineSubImageFigure({ url, caption = '', alt = 'Article media' }) {
+const SIZE_WIDTH_MAP = {
+  full: '100%',
+  large: '80%',
+  medium: '60%',
+  small: '42%',
+};
+
+const FIT_ASPECT_MAP = {
+  '16:9': '16 / 9',
+  '4:3': '4 / 3',
+  '1:1': '1 / 1',
+  '4:5': '4 / 5',
+};
+
+export function getArticleImageStyles({ size = 'full', fit = 'natural', focalX = 50, focalY = 50 } = {}) {
+  const targetWidth = SIZE_WIDTH_MAP[size] || '100%';
+  const aspectRatio = FIT_ASPECT_MAP[fit] || null;
+  const clampedX = Math.min(100, Math.max(0, Number.isFinite(Number(focalX)) ? Number(focalX) : 50));
+  const clampedY = Math.min(100, Math.max(0, Number.isFinite(Number(focalY)) ? Number(focalY) : 50));
+
+  const figureStyle = {
+    margin: '1.5rem auto',
+    width: targetWidth === '100%' ? '100%' : `clamp(280px, ${targetWidth}, 100%)`,
+    maxWidth: '100%',
+    overflow: 'hidden',
+  };
+
+  const imgStyle = aspectRatio
+    ? {
+        width: '100%',
+        aspectRatio,
+        objectFit: 'cover',
+        objectPosition: `${clampedX}% ${clampedY}%`,
+        borderRadius: 'var(--radius-md)',
+        display: 'block',
+      }
+    : {
+        width: '100%',
+        height: 'auto',
+        maxHeight: '620px',
+        objectFit: 'contain',
+        borderRadius: 'var(--radius-md)',
+        display: 'block',
+      };
+
+  return { figureStyle, imgStyle };
+}
+
+function InlineSubImageFigure({ url, caption = '', alt = 'Article media', size = 'full', fit = 'natural', focalX = 50, focalY = 50 }) {
   const [failed, setFailed] = useState(false);
   if (!url || failed) return null;
 
+  const { figureStyle, imgStyle } = getArticleImageStyles({ size, fit, focalX, focalY });
+
   return (
-    <figure style={{ margin: '1.5rem 0', maxWidth: '100%', overflow: 'hidden' }}>
+    <figure style={figureStyle}>
       <img
         src={url}
         alt={caption || alt}
         loading="lazy"
         onError={() => setFailed(true)}
-        style={{
-          width: '100%',
-          maxHeight: '440px',
-          objectFit: 'cover',
-          borderRadius: 'var(--radius-md)',
-          display: 'block'
-        }}
+        style={imgStyle}
       />
       {caption && (
         <figcaption style={{ fontSize: '0.8rem', color: 'var(--text-subtle)', marginTop: '0.45rem', fontStyle: 'italic' }}>
@@ -251,6 +295,10 @@ export default function MarkdownRenderer({ content, fontSize, fontSizeMode = 'md
             key={`inline-sub-img-${imgIdx}`}
             url={img.url}
             caption={img.caption || ''}
+            size={img.size || 'full'}
+            fit={img.fit || 'natural'}
+            focalX={img.focalX ?? 50}
+            focalY={img.focalY ?? 50}
           />
         );
       }
@@ -270,6 +318,10 @@ export default function MarkdownRenderer({ content, fontSize, fontSizeMode = 'md
             key={`inline-sub-img-end-${imgIdx}`}
             url={img.url}
             caption={img.caption || ''}
+            size={img.size || 'full'}
+            fit={img.fit || 'natural'}
+            focalX={img.focalX ?? 50}
+            focalY={img.focalY ?? 50}
           />
         );
       }
