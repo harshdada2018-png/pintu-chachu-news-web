@@ -107,16 +107,6 @@ export default function App() {
   const [theme, setTheme] = useState('light');
   const [isLoading, setIsLoading] = useState(false);
   const [articlesResolved, setArticlesResolved] = useState(false);
-  const [showTopSkeleton, setShowTopSkeleton] = useState(() => !getCachedNews()?.articles?.length);
-
-  // Keep Top Stories skeleton visible immediately on cold load until articles resolve
-  useEffect(() => {
-    if (articlesResolved) {
-      setShowTopSkeleton(false);
-    } else if (!baseArticles || baseArticles.length === 0) {
-      setShowTopSkeleton(true);
-    }
-  }, [articlesResolved, baseArticles]);
 
   // Failsafe Watchdog: Ensure loading screen NEVER stays for more than 1.5 seconds
   useEffect(() => {
@@ -774,6 +764,15 @@ export default function App() {
     const list = cached?.articles || [];
     return list.filter(a => a && !['art-1', 'art-2', 'art-3', 'art-4'].includes(String(a.id)));
   });
+  const [showTopSkeleton, setShowTopSkeleton] = useState(() => !getCachedNews()?.articles?.length);
+
+  useEffect(() => {
+    if (articlesResolved) {
+      setShowTopSkeleton(false);
+    } else if (!baseArticles || baseArticles.length === 0) {
+      setShowTopSkeleton(true);
+    }
+  }, [articlesResolved, baseArticles]);
   const [publishedArticles, setPublishedArticles] = useState(baseArticles);
   const [pendingArticles, setPendingArticles] = useState(() => {
     try {
