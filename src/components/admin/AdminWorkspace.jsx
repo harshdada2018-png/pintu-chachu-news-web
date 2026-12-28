@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import ArticleRevisionModal from './ArticleRevisionModal';
 import ArticleAudioGeneratorPanel from '../shared/ArticleAudioGeneratorPanel';
+import SubImagesManager from '../shared/SubImagesManager';
 import MediaLibraryDesk from './MediaLibraryDesk';
 import LiveUpdatesModal from './LiveUpdatesModal';
 import GrievanceDesk from './GrievanceDesk';
@@ -789,44 +790,16 @@ function StoryEditorModal({ article, categories, onClose, onSave, onOpenRevision
               </div>
             )}
 
-            {Array.isArray(formData.gallery_images) && formData.gallery_images.length > 0 && (
-              <div style={{ marginTop: '0.6rem' }}>
-                <div style={{ fontSize: '0.725rem', fontWeight: '800', color: 'var(--text-subtle)', marginBottom: '0.35rem' }}>
-                  Article Gallery ({formData.gallery_images.length}/10 — click thumbnail to set Cover)
-                </div>
-                <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
-                  {formData.gallery_images.map((item, idx) => {
-                    const isCover = formData.featured_image === item.url;
-                    return (
-                      <div key={`${item.url}-${idx}`} style={{ position: 'relative', width: '74px', height: '60px', borderRadius: 'var(--radius-sm)', overflow: 'hidden', border: isCover ? '2px solid var(--accent-crimson)' : '1px solid var(--border-medium)' }}>
-                        <img
-                          src={item.url}
-                          alt={`Gallery ${idx + 1}`}
-                          onClick={() => setFormData(prev => ({ ...prev, featured_image: item.url }))}
-                          style={{ width: '100%', height: '100%', objectFit: 'cover', cursor: 'pointer' }}
-                          title="Click to set as Cover Image"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setFormData(prev => {
-                            const next = (prev.gallery_images || []).filter((_, i) => i !== idx);
-                            return {
-                              ...prev,
-                              gallery_images: next,
-                              featured_image: isCover ? (next[0]?.url || '') : prev.featured_image
-                            };
-                          })}
-                          style={{ position: 'absolute', top: '2px', right: '2px', background: 'rgba(0,0,0,0.75)', color: '#fff', border: 'none', borderRadius: '3px', padding: '2px 4px', cursor: 'pointer', lineHeight: 1 }}
-                          title="Remove from gallery"
-                        >
-                          <X size={11} />
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
+            <SubImagesManager
+              featuredImage={formData.featured_image}
+              galleryImages={formData.gallery_images}
+              onSetFeaturedImage={(url) => setFormData(prev => ({ ...prev, featured_image: url }))}
+              onChangeGalleryImages={(next, removedHead) => setFormData(prev => ({
+                ...prev,
+                gallery_images: next,
+                featured_image: removedHead ? (next[0]?.url || '') : prev.featured_image
+              }))}
+            />
 
             {/* Photo Caption & Media Credit Inputs */}
             <div className="admin-modal-grid-2col" style={{ marginTop: '0.65rem' }}>

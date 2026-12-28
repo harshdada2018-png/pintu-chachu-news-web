@@ -4,6 +4,7 @@ import { SUPPORTED_LANGUAGES } from '../../services/translationService';
 import { DEFAULT_NEWSROOM_CATEGORIES } from '../../services/taxonomyService';
 import { uploadCompressedImageFile } from '../../services/mediaService';
 import ArticleAudioGeneratorPanel from '../shared/ArticleAudioGeneratorPanel';
+import SubImagesManager from '../shared/SubImagesManager';
 
 export default function EditorWorkspace({
   pendingArticles = [],
@@ -30,6 +31,11 @@ export default function EditorWorkspace({
   const [editedLiveStatus, setEditedLiveStatus] = useState(initialArt?.live_status || 'active');
   const [editedVideoUrl, setEditedVideoUrl] = useState(initialArt?.video_url || '');
   const [editedImage, setEditedImage] = useState(initialArt?.featured_image || initialArt?.image || '');
+  const [editedGalleryImages, setEditedGalleryImages] = useState(
+    Array.isArray(initialArt?.gallery_images)
+      ? initialArt.gallery_images.map(g => (typeof g === 'string' ? { url: g, caption: '', afterParagraph: '' } : g)).filter(g => g?.url)
+      : []
+  );
   const [editedImageCaption, setEditedImageCaption] = useState(initialArt?.image_caption || '');
   const [editedMediaCredits, setEditedMediaCredits] = useState(initialArt?.media_credits || 'PublicSpark Bureau');
   const [editedSources, setEditedSources] = useState(Array.isArray(initialArt?.sources) ? initialArt.sources : []);
@@ -65,6 +71,11 @@ export default function EditorWorkspace({
     setEditedLiveStatus(art.live_status || 'active');
     setEditedVideoUrl(art.video_url || '');
     setEditedImage(art.featured_image || art.image || '');
+    setEditedGalleryImages(
+      Array.isArray(art.gallery_images)
+        ? art.gallery_images.map(g => (typeof g === 'string' ? { url: g, caption: '', afterParagraph: '' } : g)).filter(g => g?.url)
+        : []
+    );
     setEditedImageCaption(art.image_caption || '');
     setEditedMediaCredits(art.media_credits || 'PublicSpark Bureau');
     setEditedSources(Array.isArray(art.sources) ? art.sources : []);
@@ -103,6 +114,7 @@ export default function EditorWorkspace({
       video_url: cleanVideo,
       featured_image: cleanImg,
       image: cleanImg,
+      gallery_images: editedGalleryImages,
       image_caption: editedImageCaption.trim(),
       media_credits: editedMediaCredits.trim() || 'PublicSpark Bureau',
       is_breaking: isBreaking,
@@ -118,7 +130,14 @@ export default function EditorWorkspace({
     try {
       const res = await uploadCompressedImageFile(file, selectedArticle?.id || 'editor');
       if (res?.url) {
-        setEditedImage(res.url);
+        if (!editedImage) {
+          setEditedImage(res.url);
+        }
+        setEditedGalleryImages(prev => {
+          const base = prev.length === 0 && editedImage ? [{ url: editedImage, caption: editedImageCaption || '', afterParagraph: '' }] : prev;
+          if (base.some(g => g.url === res.url)) return base;
+          return [...base, { url: res.url, caption: '', afterParagraph: '' }].slice(0, 10);
+        });
         if (onShowToast) onShowToast('Image uploaded to ImgBB and attached to story.');
       }
     } catch (err) {
@@ -539,6 +558,17 @@ export default function EditorWorkspace({
                     />
                   </div>
                 )}
+                <SubImagesManager
+                  featuredImage={editedImage}
+                  galleryImages={editedGalleryImages}
+                  onSetFeaturedImage={(url) => setEditedImage(url)}
+                  onChangeGalleryImages={(next, removedHead) => {
+                    setEditedGalleryImages(next);
+                    if (removedHead) {
+                      setEditedImage(next[0]?.url || '');
+                    }
+                  }}
+                />
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.65rem' }}>
                   <input
                     type="text"

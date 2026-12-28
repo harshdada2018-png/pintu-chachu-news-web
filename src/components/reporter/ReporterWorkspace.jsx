@@ -5,6 +5,7 @@ import { uploadCompressedImageFile } from '../../services/mediaService';
 import { SUPPORTED_LANGUAGES } from '../../services/translationService';
 import { getSessionStaffName, getSessionStaffEmail } from '../../services/authClient';
 import MediaLibraryDesk from '../admin/MediaLibraryDesk';
+import SubImagesManager from '../shared/SubImagesManager';
 
 export default function ReporterWorkspace({ 
   onAddNewArticle, 
@@ -1024,34 +1025,19 @@ export default function ReporterWorkspace({
                         </span>
                       </div>
                     )}
-                    {galleryImages.length > 0 && (
-                      <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.35rem' }}>
-                        {galleryImages.map((item, idx) => {
-                          const isCover = (imagePreview || galleryImages[0]?.url) === item.url;
-                          return (
-                            <div key={`${item.url}-${idx}`} style={{ position: 'relative', width: '78px', height: '64px', borderRadius: 'var(--radius-sm)', overflow: 'hidden', border: isCover ? '2px solid var(--accent-crimson)' : '1px solid var(--border-medium)' }}>
-                              <img src={item.url} alt={`Gallery ${idx + 1}`} style={{ width: '100%', height: '100%', objectFit: 'cover', cursor: 'pointer' }} onClick={() => setImagePreview(item.url)} title="Click to set as Cover Photo" />
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const next = galleryImages.filter((_, i) => i !== idx);
-                                  setGalleryImages(next);
-                                  if (isCover) {
-                                    setImagePreview(next[0]?.url || null);
-                                  }
-                                  setIsImageReady(next.length > 0);
-                                  if (next.length === 0) setImageStats(null);
-                                }}
-                                style={{ position: 'absolute', top: '2px', right: '2px', background: 'rgba(0,0,0,0.75)', color: '#fff', border: 'none', borderRadius: '3px', padding: '2px 4px', cursor: 'pointer', lineHeight: 1 }}
-                                title="फ़ोटो हटाएं"
-                              >
-                                <X size={11} />
-                              </button>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
+                    <SubImagesManager
+                      featuredImage={imagePreview}
+                      galleryImages={galleryImages}
+                      onSetFeaturedImage={(url) => setImagePreview(url)}
+                      onChangeGalleryImages={(next, removedHead) => {
+                        setGalleryImages(next);
+                        if (removedHead) {
+                          setImagePreview(next[0]?.url || null);
+                        }
+                        setIsImageReady(next.length > 0);
+                        if (next.length === 0) setImageStats(null);
+                      }}
+                    />
                     {imageStats && (
                       <div style={{ marginTop: '0.4rem', fontSize: '0.75rem', color: '#047857', background: '#ECFDF5', padding: '0.25rem 0.6rem', borderRadius: '4px', border: '1px solid #A7F3D0', fontWeight: '700', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
                         <Check size={13} /> WebP संपीड़ित: {imageStats.compressedKB} KB (मूल: {imageStats.originalKB} KB — {imageStats.savedPercent}% हल्की)

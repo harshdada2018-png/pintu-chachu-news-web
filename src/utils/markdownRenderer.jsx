@@ -1,15 +1,48 @@
-import React from 'react';
+import React, { useState } from 'react';
+
+function InlineSubImageFigure({ url, caption = '', alt = 'Article media' }) {
+  const [failed, setFailed] = useState(false);
+  if (!url || failed) return null;
+
+  return (
+    <figure style={{ margin: '1.5rem 0', maxWidth: '100%', overflow: 'hidden' }}>
+      <img
+        src={url}
+        alt={caption || alt}
+        loading="lazy"
+        onError={() => setFailed(true)}
+        style={{
+          width: '100%',
+          maxHeight: '440px',
+          objectFit: 'cover',
+          borderRadius: 'var(--radius-md)',
+          display: 'block'
+        }}
+      />
+      {caption && (
+        <figcaption style={{ fontSize: '0.8rem', color: 'var(--text-subtle)', marginTop: '0.45rem', fontStyle: 'italic' }}>
+          {caption}
+        </figcaption>
+      )}
+    </figure>
+  );
+}
 
 /**
  * Clean Markdown Renderer Component
  * Parses raw markdown (### headings, **bold**, - bullet lists, paragraphs)
  * and journalistic subheadings (callouts, wire markers, brackets) into styled React elements.
  */
-export default function MarkdownRenderer({ content, fontSize, fontSizeMode = 'md', lineHeight, adComponent = null, relatedStoryComponent = null }) {
+export default function MarkdownRenderer({ content, fontSize, fontSizeMode = 'md', lineHeight, adComponent = null, relatedStoryComponent = null, inlineImages = [] }) {
   if (!content) return null;
 
   const currentFontSize = fontSize || (fontSizeMode === 'sm' ? '0.92rem' : fontSizeMode === 'lg' ? '1.2rem' : '1rem');
   const currentLineHeight = lineHeight || (fontSizeMode === 'sm' ? '1.65' : fontSizeMode === 'lg' ? '1.8' : '1.72');
+
+  const normalizedInlineImages = Array.isArray(inlineImages)
+    ? inlineImages.filter(img => img && img.url)
+    : [];
+  const injectedImageKeys = new Set();
 
   const lines = content.split('\n');
   const elements = [];
@@ -206,9 +239,42 @@ export default function MarkdownRenderer({ content, fontSize, fontSizeMode = 'md
         </React.Fragment>
       );
     }
+
+    // Inline Sub-Images pinned to this paragraph number (or Auto 1, 2, 3...)
+    normalizedInlineImages.forEach((img, imgIdx) => {
+      const targetPara = Number(img.afterParagraph) >= 1 ? Number(img.afterParagraph) : (imgIdx + 1);
+      const imgKey = `${img.url}-${imgIdx}`;
+      if (targetPara === paragraphCount && !injectedImageKeys.has(imgKey)) {
+        injectedImageKeys.add(imgKey);
+        elements.push(
+          <InlineSubImageFigure
+            key={`inline-sub-img-${imgIdx}`}
+            url={img.url}
+            caption={img.caption || ''}
+          />
+        );
+      }
+    });
   });
 
   flushList();
+
+  // If article has fewer paragraphs than an inline image's target paragraph, append remaining sub-images cleanly
+  if (paragraphCount >= 1) {
+    normalizedInlineImages.forEach((img, imgIdx) => {
+      const imgKey = `${img.url}-${imgIdx}`;
+      if (!injectedImageKeys.has(imgKey)) {
+        injectedImageKeys.add(imgKey);
+        elements.push(
+          <InlineSubImageFigure
+            key={`inline-sub-img-end-${imgIdx}`}
+            url={img.url}
+            caption={img.caption || ''}
+          />
+        );
+      }
+    });
+  }
 
   // If article has fewer than 2 paragraphs, append ad at the end
   if (adComponent && !hasInjectedAd && paragraphCount > 0) {
