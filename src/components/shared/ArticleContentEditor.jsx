@@ -9,8 +9,11 @@ function escapeHtml(str) {
 }
 
 function inlineMdToHtml(text) {
-  const escaped = escapeHtml(text);
-  return escaped.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  let out = escapeHtml(text);
+  out = out.replace(/\+\+\+(.+?)\+\+\+/g, '<span data-ps-size="xl" style="font-size:1.42em;font-weight:800;">$1</span>');
+  out = out.replace(/\+\+(.+?)\+\+/g, '<span data-ps-size="lg" style="font-size:1.22em;font-weight:800;">$1</span>');
+  out = out.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  return out;
 }
 
 function markdownToEditorHtml(md) {
@@ -57,6 +60,14 @@ function inlineNodesToMd(node) {
   let inner = '';
   for (const child of node.childNodes) {
     inner += inlineNodesToMd(child);
+  }
+  const psSize = node.getAttribute ? node.getAttribute('data-ps-size') : '';
+  if ((psSize === 'lg' || psSize === 'xl') && inner.trim()) {
+    const marker = psSize === 'xl' ? '+++' : '++';
+    const lead = (inner.match(/^\s*/) || [''])[0];
+    const trail = (inner.match(/\s*$/) || [''])[0];
+    const core = inner.slice(lead.length, inner.length - trail.length);
+    return core ? `${lead}${marker}${core}${marker}${trail}` : inner;
   }
   const isBoldTag = tag === 'STRONG' || tag === 'B' || (node.style && (node.style.fontWeight === 'bold' || Number(node.style.fontWeight) >= 600));
   if (isBoldTag && inner.trim()) {
@@ -238,13 +249,39 @@ export default function ArticleContentEditor({
     setMenu(prev => ({ ...prev, open: false }));
   };
 
-  const toggleHeading = (tag) => {
+  const toggleInlineSize = (sizeLevel) => {
     restoreSelection();
     const sel = window.getSelection();
-    const anchor = sel?.anchorNode;
-    const block = anchor?.nodeType === 1 ? anchor.closest('h2, h3, div, p') : anchor?.parentElement?.closest('h2, h3, div, p');
-    const currentTag = block?.tagName;
-    document.execCommand('formatBlock', false, currentTag === tag.toUpperCase() ? 'DIV' : tag.toUpperCase());
+    if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return;
+    const range = sel.getRangeAt(0);
+    const ancestorEl = range.commonAncestorContainer.nodeType === 1
+      ? range.commonAncestorContainer
+      : range.commonAncestorContainer.parentElement;
+    const existingSpan = ancestorEl?.closest ? ancestorEl.closest('span[data-ps-size]') : null;
+
+    if (existingSpan) {
+      const currentSize = existingSpan.getAttribute('data-ps-size');
+      if (currentSize === sizeLevel) {
+        const textNode = document.createTextNode(existingSpan.textContent || '');
+        existingSpan.replaceWith(textNode);
+      } else {
+        existingSpan.setAttribute('data-ps-size', sizeLevel);
+        existingSpan.style.fontSize = sizeLevel === 'xl' ? '1.42em' : '1.22em';
+        existingSpan.style.fontWeight = '800';
+      }
+    } else {
+      const span = document.createElement('span');
+      span.setAttribute('data-ps-size', sizeLevel);
+      span.style.fontSize = sizeLevel === 'xl' ? '1.42em' : '1.22em';
+      span.style.fontWeight = '800';
+      const frag = range.extractContents();
+      span.appendChild(frag);
+      range.insertNode(span);
+      const newRange = document.createRange();
+      newRange.selectNodeContents(span);
+      sel.removeAllRanges();
+      sel.addRange(newRange);
+    }
     syncMarkdownFromDom();
     setMenu(prev => ({ ...prev, open: false }));
   };
@@ -353,11 +390,11 @@ export default function ArticleContentEditor({
             <Bold size={13} />
             <span>Bold</span>
           </button>
-          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => toggleHeading('h3')} style={btnStyle} title="Medium Heading Size">
+          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => toggleInlineSize('lg')} style={btnStyle} title="Increase selected text size">
             <Heading3 size={13} />
             <span>Size +</span>
           </button>
-          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => toggleHeading('h2')} style={btnStyle} title="Large Heading Size">
+          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => toggleInlineSize('xl')} style={btnStyle} title="Extra large selected text size">
             <Heading2 size={13} />
             <span>Size ++</span>
           </button>

@@ -902,6 +902,7 @@ async function callGeminiTtsEdge(text, apiKey) {
     .replace(/\[(.*?)\]\(.*?\)/g, '$1')
     .replace(/https?:\/\/\S+/g, '')
     .replace(/Full investigative briefing[^\n.]*/gi, '')
+    .replace(/\+{2,3}/g, '')
     .replace(/[#*`_~]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
@@ -1522,7 +1523,7 @@ async function handleApiRequest(request, env, context = null) {
       if (isSummaryFeed) {
         articles = articles.map(a => {
           const { content, revisions: _revisions, gallery_images: _gallery_images, ...rest } = a;
-          const fallbackExcerpt = rest.excerpt || rest.summary || (typeof content === 'string' ? content.replace(/[#*_`>\[\]]/g, '').trim().slice(0, 180) : '');
+          const fallbackExcerpt = rest.excerpt || rest.summary || (typeof content === 'string' ? content.replace(/\+{2,3}/g, '').replace(/[#*_`>\[\]]/g, '').trim().slice(0, 180) : '');
           return {
             ...rest,
             excerpt: fallbackExcerpt

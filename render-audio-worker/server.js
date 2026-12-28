@@ -14,9 +14,8 @@ import { spawn, spawnSync } from 'node:child_process';
 const PORT = Number(process.env.PORT || 10000);
 const FFMPEG_BIN = process.env.FFMPEG_PATH || 'ffmpeg';
 const TTS_MODELS = [
-  'gemini-3.8-flash-lite-tts',
   'gemini-2.5-flash-preview-tts',
-  'gemini-3.8-flash-tts'
+  'gemini-2.5-pro-preview-tts'
 ];
 
 function checkFfmpegAvailable() {
@@ -71,6 +70,7 @@ function sanitizeSpeechText(rawText) {
     .replace(/\[(.*?)\]\(.*?\)/g, '$1')
     .replace(/https?:\/\/\S+/g, '')
     .replace(/Full investigative briefing[^\n.]*/gi, '')
+    .replace(/\+{2,3}/g, '')
     .replace(/[#*`_~]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
@@ -126,7 +126,7 @@ async function fetchGeminiMultiChunkAudio(chunks) {
   }
   const results = await Promise.all(
     chunks.map(async (chunkText, idx) => {
-      if (idx > 0) await new Promise((r) => setTimeout(r, idx * 600));
+      if (idx > 0) await new Promise((r) => setTimeout(r, idx * 350));
       try {
         return await fetchGeminiRawAudio(chunkText);
       } catch (err) {
@@ -180,7 +180,7 @@ async function fetchGeminiRawAudio(cleanText) {
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(55000),
+        signal: AbortSignal.timeout(85000),
         body: JSON.stringify({
           contents: [{ parts: [{ text: cleanText }] }],
           generationConfig: { responseModalities: ['AUDIO'] }
@@ -370,7 +370,7 @@ export function createWorkerServer() {
         if (body.audioBase64) {
           rawBuffer = Buffer.from(String(body.audioBase64), 'base64');
         } else {
-          const chunks = splitSpeechChunks(body.text || '', 4000, 3);
+          const chunks = splitSpeechChunks(body.text || '', 1800, 6);
           if (chunks.length === 0) {
             return sendJson(res, 400, { success: false, error: 'Either text or audioBase64 is required.' });
           }
@@ -416,7 +416,7 @@ export function createWorkerServer() {
         }
         const bitrateKbps = Number(body.bitrateKbps || 24);
         const outputFormat = String(body.format || 'mp3').toLowerCase() === 'webm' ? 'webm' : 'mp3';
-        const chunks = body.audioBase64 ? [] : splitSpeechChunks(body.text || '', 4000, 3);
+        const chunks = body.audioBase64 ? [] : splitSpeechChunks(body.text || '', 1800, 6);
         if (!body.audioBase64 && chunks.length === 0) {
           return sendJson(res, 400, { success: false, error: 'Either text or audioBase64 is required.' });
         }
@@ -443,7 +443,7 @@ export function createWorkerServer() {
                 'Content-Type': 'application/json',
                 'x-render-secret': String(process.env.RENDER_AUDIO_SECRET || '')
               },
-              signal: AbortSignal.timeout(25000),
+              signal: AbortSignal.timeout(45000),
               body: JSON.stringify({
                 articleId: body.articleId,
                 lang: body.lang,

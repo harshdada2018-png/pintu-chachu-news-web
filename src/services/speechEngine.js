@@ -148,6 +148,7 @@ function cleanTextForSpeech(text) {
   return text
     .replace(/<[^>]*>/g, '')
     .replace(/http[s]?:\/\/\S+/g, '')
+    .replace(/\+{2,3}/g, '')
     .replace(/[#*`_~><\[\]()]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();

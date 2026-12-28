@@ -384,17 +384,31 @@ function formatParagraphContent(trimmedText) {
 }
 
 /**
- * Parses inline markdown like **bold** text
+ * Parses inline markdown like **bold**, ++large++, +++xlarge+++ text
  */
 function parseInlineMarkdown(text) {
   if (!text) return '';
-  
-  const parts = text.split(/(\*\*.*?\*\*)/g);
+
+  const parts = text.split(/(\+\+\+.*?\+\+\+|\+\+.*?\+\+|\*\*.*?\*\*)/g);
   return parts.map((part, i) => {
-    if (part.startsWith('**') && part.endsWith('**')) {
+    if (part.startsWith('+++') && part.endsWith('+++') && part.length > 6) {
+      return (
+        <span key={i} style={{ fontSize: '1.42em', fontWeight: '800', color: 'var(--text-main)', lineHeight: '1.35' }}>
+          {parseInlineMarkdown(part.slice(3, -3))}
+        </span>
+      );
+    }
+    if (part.startsWith('++') && part.endsWith('++') && part.length > 4) {
+      return (
+        <span key={i} style={{ fontSize: '1.22em', fontWeight: '800', color: 'var(--text-main)', lineHeight: '1.35' }}>
+          {parseInlineMarkdown(part.slice(2, -2))}
+        </span>
+      );
+    }
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
       return (
         <strong key={i} style={{ fontWeight: '700', color: 'var(--text-main)' }}>
-          {part.slice(2, -2)}
+          {parseInlineMarkdown(part.slice(2, -2))}
         </strong>
       );
     }
