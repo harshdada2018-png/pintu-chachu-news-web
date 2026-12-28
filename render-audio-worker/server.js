@@ -402,6 +402,88 @@ export function createWorkerServer() {
       }
     }
 
+    if (req.method === 'POST' && url.pathname === '/compress-tts-async') {
+      const authCheck = verifyWorkerAuth(req);
+      if (!authCheck.ok) {
+        return sendJson(res, authCheck.status, { success: false, error: authCheck.error });
+      }
+
+      try {
+        const body = await readJsonBody(req);
+        const callbackUrl = String(body.callbackUrl || '').trim();
+        if (!/^https?:\/\//i.test(callbackUrl)) {
+          return sendJson(res, 400, { success: false, error: 'Valid callbackUrl is required.' });
+        }
+        const bitrateKbps = Number(body.bitrateKbps || 24);
+        const outputFormat = String(body.format || 'mp3').toLowerCase() === 'webm' ? 'webm' : 'mp3';
+        const chunks = body.audioBase64 ? [] : splitSpeechChunks(body.text || '', 4000, 3);
+        if (!body.audioBase64 && chunks.length === 0) {
+          return sendJson(res, 400, { success: false, error: 'Either text or audioBase64 is required.' });
+        }
+
+        sendJson(res, 202, { success: true, accepted: true, status: 'processing' });
+
+        (async () => {
+          try {
+            let rawBuffer = null;
+            let mimeType = String(body.mimeType || 'audio/l16;rate=24000');
+            let model = 'direct_input';
+            if (body.audioBase64) {
+              rawBuffer = Buffer.from(String(body.audioBase64), 'base64');
+            } else {
+              const gemRes = await fetchGeminiMultiChunkAudio(chunks);
+              rawBuffer = gemRes.rawBuffer;
+              mimeType = gemRes.mimeType;
+              model = gemRes.model;
+            }
+            const outBuffer = await compressBufferToAudio(rawBuffer, mimeType, bitrateKbps, outputFormat);
+            await fetch(callbackUrl, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'x-render-secret': String(process.env.RENDER_AUDIO_SECRET || '')
+              },
+              signal: AbortSignal.timeout(25000),
+              body: JSON.stringify({
+                articleId: body.articleId,
+                lang: body.lang,
+                clipType: body.clipType || 'full_story',
+                textHash: body.textHash || '',
+                success: true,
+                mimeType: outputFormat === 'mp3' ? 'audio/mpeg' : 'audio/webm',
+                codec: outputFormat === 'mp3' ? 'mp3' : 'opus',
+                model,
+                compressedBytes: outBuffer.length,
+                audioBase64: outBuffer.toString('base64')
+              })
+            }).catch((cbErr) => console.error('[Render Async Callback Error]', cbErr.message));
+          } catch (bgErr) {
+            const isQuota = String(bgErr?.message || '').includes('429');
+            await fetch(callbackUrl, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'x-render-secret': String(process.env.RENDER_AUDIO_SECRET || '')
+              },
+              signal: AbortSignal.timeout(15000),
+              body: JSON.stringify({
+                articleId: body.articleId,
+                lang: body.lang,
+                clipType: body.clipType || 'full_story',
+                textHash: body.textHash || '',
+                success: false,
+                quotaExhausted: isQuota,
+                error: bgErr?.message || 'Background audio synthesis failed.'
+              })
+            }).catch(() => {});
+          }
+        })();
+        return;
+      } catch (err) {
+        return sendJson(res, 400, { success: false, error: err.message || 'Invalid async TTS request.' });
+      }
+    }
+
     return sendJson(res, 404, { success: false, error: 'Route not found.' });
   });
 }

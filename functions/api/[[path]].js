@@ -1275,71 +1275,85 @@ async function synthesizeAndCacheAudioEdge({ env, articleId, lang, clipType = 'f
       }
     }
 
-    const existingRow = await audioDb.prepare(
-      "SELECT storage_provider, b2_file_id, b2_file_name FROM audio_cache WHERE cache_key = ?"
-    ).bind(cacheKey).first().catch(() => null);
-    if (existingRow?.storage_provider === 'b2' && existingRow?.b2_file_id && existingRow?.b2_file_name) {
-      await b2DeleteFileVersion(env, existingRow.b2_file_id, existingRow.b2_file_name);
+async function saveAudioPayloadToB2OrD1({ env, audioDb, shard, caps, rawArticleId, targetLang, clipType, cacheKey, textHash, audioPayload, nowIso }) {
+  const existingRow = await audioDb.prepare(
+    "SELECT storage_provider, b2_file_id, b2_file_name FROM audio_cache WHERE cache_key = ?"
+  ).bind(cacheKey).first().catch(() => null);
+  if (existingRow?.storage_provider === 'b2' && existingRow?.b2_file_id && existingRow?.b2_file_name) {
+    await b2DeleteFileVersion(env, existingRow.b2_file_id, existingRow.b2_file_name);
+  }
+
+  let finalAudioUrl = audioPayload.dataUrl || `data:${audioPayload.mime};base64,${audioPayload.audioBase64}`;
+  await audioDb.prepare('DELETE FROM audio_cache WHERE cache_key = ? OR cache_key LIKE ?').bind(cacheKey, `${cacheKey}::%`).run().catch(() => {});
+
+  let allSaved = false;
+  let dbSaveError = null;
+  let storageProvider = 'd1';
+
+  if (isB2Configured(env)) {
+    try {
+      const ext = String(audioPayload.mime || '').includes('mpeg')
+        ? 'mp3'
+        : (String(audioPayload.mime || '').includes('webm') ? 'webm' : 'wav');
+      const rawBytes = fastBase64ToBytes(audioPayload.audioBase64);
+      const fileName = `audio/${targetLang}/${cacheKey}_${Date.now()}.${ext}`;
+      const b2Res = await b2UploadAudioBytes(env, fileName, rawBytes, audioPayload.mime || 'audio/mpeg');
+      await audioDb.prepare(
+        'INSERT INTO audio_cache (cache_key, article_id, lang, clip_type, mime_type, audio_base64, size_bytes, text_hash, storage_provider, b2_file_id, b2_file_name, created_at, last_accessed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      ).bind(cacheKey, rawArticleId, targetLang, clipType, audioPayload.mime, '', b2Res.contentLength, textHash, 'b2', b2Res.fileId, b2Res.fileName, nowIso, nowIso).run();
+      allSaved = true;
+      storageProvider = 'b2';
+    } catch (b2Err) {
+      dbSaveError = b2Err?.message || 'B2 upload failed; falling back to D1';
+      allSaved = false;
     }
+  }
 
-    let finalAudioUrl = audioPayload.dataUrl || `data:${audioPayload.mime};base64,${audioPayload.audioBase64}`;
-    await audioDb.prepare('DELETE FROM audio_cache WHERE cache_key = ? OR cache_key LIKE ?').bind(cacheKey, `${cacheKey}::%`).run().catch(() => {});
-
-    let allSaved = false;
-    let dbSaveError = null;
-    let storageProvider = 'd1';
-
-    if (isB2Configured(env)) {
+  if (!allSaved) {
+    const chunkSize = 500000;
+    allSaved = true;
+    for (let idx = 0, offset = 0; offset < audioPayload.audioBase64.length; idx++, offset += chunkSize) {
+      const partKey = idx === 0 ? cacheKey : `${cacheKey}::${String(idx).padStart(3, '0')}`;
+      const partB64 = audioPayload.audioBase64.slice(offset, offset + chunkSize);
+      let ok = false;
       try {
-        const ext = String(audioPayload.mime || '').includes('mpeg')
-          ? 'mp3'
-          : (String(audioPayload.mime || '').includes('webm') ? 'webm' : 'wav');
-        const rawBytes = fastBase64ToBytes(audioPayload.audioBase64);
-        const fileName = `audio/${targetLang}/${cacheKey}_${Date.now()}.${ext}`;
-        const b2Res = await b2UploadAudioBytes(env, fileName, rawBytes, audioPayload.mime || 'audio/mpeg');
         await audioDb.prepare(
           'INSERT INTO audio_cache (cache_key, article_id, lang, clip_type, mime_type, audio_base64, size_bytes, text_hash, storage_provider, b2_file_id, b2_file_name, created_at, last_accessed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-        ).bind(cacheKey, rawArticleId, targetLang, clipType, audioPayload.mime, '', b2Res.contentLength, textHash, 'b2', b2Res.fileId, b2Res.fileName, nowIso, nowIso).run();
-        allSaved = true;
-        storageProvider = 'b2';
-      } catch (b2Err) {
-        dbSaveError = b2Err?.message || 'B2 upload failed; falling back to D1';
+        ).bind(partKey, rawArticleId, targetLang, clipType, audioPayload.mime, partB64, idx === 0 ? audioPayload.sizeBytes : 0, idx === 0 ? textHash : '', 'd1', '', '', nowIso, nowIso).run();
+        ok = true;
+      } catch (insertErr) {
+        dbSaveError = insertErr?.message || 'D1 audio_cache insert failed';
+        ok = false;
+      }
+      if (!ok) {
         allSaved = false;
+        await audioDb.prepare('DELETE FROM audio_cache WHERE cache_key = ? OR cache_key LIKE ?').bind(cacheKey, `${cacheKey}::%`).run().catch(() => {});
+        break;
       }
     }
+  }
 
-    if (!allSaved) {
-      const chunkSize = 500000;
-      allSaved = true;
-      for (let idx = 0, offset = 0; offset < audioPayload.audioBase64.length; idx++, offset += chunkSize) {
-        const partKey = idx === 0 ? cacheKey : `${cacheKey}::${String(idx).padStart(3, '0')}`;
-        const partB64 = audioPayload.audioBase64.slice(offset, offset + chunkSize);
-        let ok = false;
-        try {
-          await audioDb.prepare(
-            'INSERT INTO audio_cache (cache_key, article_id, lang, clip_type, mime_type, audio_base64, size_bytes, text_hash, storage_provider, b2_file_id, b2_file_name, created_at, last_accessed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-          ).bind(partKey, rawArticleId, targetLang, clipType, audioPayload.mime, partB64, idx === 0 ? audioPayload.sizeBytes : 0, idx === 0 ? textHash : '', 'd1', '', '', nowIso, nowIso).run();
-          ok = true;
-        } catch (insertErr) {
-          dbSaveError = insertErr?.message || 'D1 audio_cache insert failed';
-          ok = false;
-        }
-        if (!ok) {
-          allSaved = false;
-          await audioDb.prepare('DELETE FROM audio_cache WHERE cache_key = ? OR cache_key LIKE ?').bind(cacheKey, `${cacheKey}::%`).run().catch(() => {});
-          break;
-        }
-      }
+  if (allSaved) {
+    if (storageProvider === 'b2') {
+      await enforceEdgeAudioQuota(audioDb, 4.5 * 1024 * 1024 * 1024, 3.75 * 1024 * 1024 * 1024, env);
+    } else {
+      await enforceEdgeAudioQuota(audioDb, caps.maxBytes, caps.targetBytes, env);
     }
+    finalAudioUrl = `/api/tts/audio/${encodeURIComponent(cacheKey)}?v=${encodeURIComponent(nowIso)}`;
+  }
 
-    if (allSaved) {
-      if (storageProvider === 'b2') {
-        await enforceEdgeAudioQuota(audioDb, 4.5 * 1024 * 1024 * 1024, 3.75 * 1024 * 1024 * 1024, env);
-      } else {
-        await enforceEdgeAudioQuota(audioDb, caps.maxBytes, caps.targetBytes, env);
-      }
-      finalAudioUrl = `/api/tts/audio/${encodeURIComponent(cacheKey)}?v=${encodeURIComponent(nowIso)}`;
-    }
+  return {
+    finalAudioUrl,
+    allSaved,
+    dbSaveError,
+    storageProvider
+  };
+}
+
+    const saved = await saveAudioPayloadToB2OrD1({
+      env, audioDb, shard, caps, rawArticleId, targetLang, clipType, cacheKey, textHash, audioPayload, nowIso
+    });
+    const { finalAudioUrl, allSaved, dbSaveError, storageProvider } = saved;
 
     return {
       article_id: rawArticleId,
@@ -3299,12 +3313,17 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
       const hiShard = getAudioDb(env, 'hi');
       const enShard = getAudioDb(env, 'en');
 
-      const [hiRow, enRow, trHi, trEn] = await Promise.all([
+      const [hiRow, enRow, trHi, trEn, hiErr, enErr] = await Promise.all([
         hiShard.audioDb.prepare('SELECT size_bytes, mime_type, created_at FROM audio_cache WHERE cache_key = ?').bind(`${rawArtId}_hi_full_story`).first().catch(() => null),
         enShard.audioDb.prepare('SELECT size_bytes, mime_type, created_at FROM audio_cache WHERE cache_key = ?').bind(`${rawArtId}_en_full_story`).first().catch(() => null),
         db.prepare('SELECT status FROM translations WHERE cache_key = ?').bind(`${rawArtId}:hi`).first().catch(() => null),
-        db.prepare('SELECT status FROM translations WHERE cache_key = ?').bind(`${rawArtId}:en`).first().catch(() => null)
+        db.prepare('SELECT status FROM translations WHERE cache_key = ?').bind(`${rawArtId}:en`).first().catch(() => null),
+        getKv(db, `tts_err_${rawArtId}_hi_full_story`, null),
+        getKv(db, `tts_err_${rawArtId}_en_full_story`, null)
       ]);
+      const freshErr = (e) => (e && e.at && (Date.now() - e.at < 300000)) ? e : null;
+      const hiFreshErr = freshErr(hiErr);
+      const enFreshErr = freshErr(enErr);
 
       return jsonResponse({
         success: true,
@@ -3317,7 +3336,7 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
           createdAt: hiRow.created_at,
           shard: hiShard.shard,
           audioUrl: `/api/tts/audio/${encodeURIComponent(`${rawArtId}_hi_full_story`)}?v=${encodeURIComponent(hiRow.created_at || '')}`
-        } : { cached: false, shard: hiShard.shard },
+        } : { cached: false, shard: hiShard.shard, ...(hiFreshErr ? { error: hiFreshErr.error, quotaExhausted: hiFreshErr.quotaExhausted } : {}) },
         en: enRow ? {
           cached: true,
           sizeBytes: enRow.size_bytes || 0,
@@ -3325,9 +3344,53 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
           createdAt: enRow.created_at,
           shard: enShard.shard,
           audioUrl: `/api/tts/audio/${encodeURIComponent(`${rawArtId}_en_full_story`)}?v=${encodeURIComponent(enRow.created_at || '')}`
-        } : { cached: false, shard: enShard.shard },
+        } : { cached: false, shard: enShard.shard, ...(enFreshErr ? { error: enFreshErr.error, quotaExhausted: enFreshErr.quotaExhausted } : {}) },
         translations: { hiCached: trHi?.status === 'done', enCached: trEn?.status === 'done' }
       });
+    }
+
+    if (request.method === 'POST' && path === '/api/tts/render-callback') {
+      const provided = String(request.headers.get('x-render-secret') || '');
+      const expected = String(env.RENDER_AUDIO_SECRET || '');
+      if (!expected || provided.length !== expected.length) {
+        return jsonResponse({ success: false, error: 'Unauthorized' }, 401);
+      }
+      let diff = 0;
+      for (let i = 0; i < expected.length; i++) diff |= provided.charCodeAt(i) ^ expected.charCodeAt(i);
+      if (diff !== 0) return jsonResponse({ success: false, error: 'Unauthorized' }, 401);
+
+      const cb = await request.json().catch(() => ({}));
+      const rawArticleId = String(cb.articleId || 'general').replace(/[^a-zA-Z0-9-_]/g, '_');
+      const targetLang = normalizeLang(cb.lang || 'hi');
+      const clipType = String(cb.clipType || 'full_story');
+      const cacheKey = `${rawArticleId}_${targetLang}_${clipType}`;
+
+      if (!cb.success || !cb.audioBase64) {
+        await setKv(db, `tts_err_${cacheKey}`, {
+          error: cb.error || 'Background audio synthesis failed',
+          quotaExhausted: Boolean(cb.quotaExhausted),
+          at: Date.now()
+        });
+        return jsonResponse({ success: true, recordedError: true });
+      }
+
+      const { audioDb, shard, dedicated } = getAudioDb(env, targetLang);
+      const caps = getAudioDbCapBytes(dedicated);
+      await ensureAudioCacheTable(audioDb);
+      const nowIso = new Date().toISOString();
+      const audioPayload = {
+        audioBase64: cb.audioBase64,
+        mime: cb.mimeType || 'audio/mpeg',
+        sizeBytes: Number(cb.compressedBytes || 0),
+        model: `${cb.model || 'gemini-tts'}+render-mp3`,
+        compressedByRender: true
+      };
+      const saved = await saveAudioPayloadToB2OrD1({
+        env, audioDb, shard, caps, rawArticleId, targetLang, clipType, cacheKey,
+        textHash: String(cb.textHash || ''), audioPayload, nowIso
+      });
+      await setKv(db, `tts_err_${cacheKey}`, null);
+      return jsonResponse({ success: saved.allSaved, storageProvider: saved.storageProvider, audioUrl: saved.finalAudioUrl });
     }
 
     if (request.method === 'POST' && path === '/api/tts/generate-article-audio') {
@@ -3371,6 +3434,62 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
       const speechText = [storyContent.title, hl, storyContent.body].filter(Boolean).join('. ').trim();
 
       try {
+        const renderBase = String(env?.RENDER_AUDIO_URL || '').trim().replace(/\/+$/, '');
+        const renderSecret = String(env?.RENDER_AUDIO_SECRET || '').trim();
+        const rawArticleId = String(canonicalId).replace(/[^a-zA-Z0-9-_]/g, '_');
+        const cacheKey = `${rawArticleId}_${targetLang}_full_story`;
+        const { audioDb, shard } = getAudioDb(env, targetLang);
+        await ensureAudioCacheTable(audioDb);
+        const speechChunks = splitTtsSpeechChunks(speechText, 4000, 3);
+        const textHash = await computeShortTextHash(speechChunks.join('\n'));
+
+        if (!forceRegenerate) {
+          const cached = await audioDb.prepare('SELECT size_bytes, mime_type, created_at, text_hash FROM audio_cache WHERE cache_key = ?').bind(cacheKey).first().catch(() => null);
+          if (cached && cached.created_at && (!cached.text_hash || cached.text_hash === textHash)) {
+            return jsonResponse({
+              success: true,
+              step: 'audio',
+              article_id: rawArticleId,
+              lang: targetLang,
+              audio_url: `/api/tts/audio/${encodeURIComponent(cacheKey)}?v=${encodeURIComponent(cached.created_at)}`,
+              size_bytes: cached.size_bytes || 0,
+              mime_type: cached.mime_type || 'audio/mpeg',
+              shard,
+              isCached: true
+            });
+          }
+        }
+
+        if (renderBase && renderSecret && speechText.length > 2200) {
+          await setKv(db, `tts_err_${cacheKey}`, null);
+          const asyncRes = await fetch(`${renderBase}/compress-tts-async`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-render-secret': renderSecret },
+            signal: AbortSignal.timeout(15000),
+            body: JSON.stringify({
+              text: speechChunks.join('\n'),
+              bitrateKbps: 24,
+              format: 'mp3',
+              articleId: rawArticleId,
+              lang: targetLang,
+              clipType: 'full_story',
+              textHash,
+              callbackUrl: `${url.origin}/api/tts/render-callback`
+            })
+          });
+          if (asyncRes.ok) {
+            return jsonResponse({
+              success: true,
+              step: 'audio',
+              asyncPending: true,
+              status: 'processing',
+              articleId: rawArticleId,
+              lang: targetLang,
+              shard
+            }, 202);
+          }
+        }
+
         const audioRes = await synthesizeAndCacheAudioEdge({
           env,
           articleId: canonicalId,

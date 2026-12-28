@@ -592,10 +592,40 @@ export async function runSequentialArticleAudioPipeline({
       detail: trHi.isCached ? 'Hindi (HI) translation verified in backend cache.' : 'Hindi (HI) translation saved to backend cache.'
     });
 
+async function waitForAsyncAudioIfNeeded({ articleId, lang, initialRes, stepId, notify }) {
+  if (!initialRes?.asyncPending) return initialRes;
+  const delays = [25000, 25000, 20000, 20000, 20000];
+  for (let i = 0; i < delays.length; i++) {
+    notify(stepId, {
+      status: 'running',
+      detail: `Long audio synthesizing in background (zero timeout)... checking (${i + 1}/${delays.length})`
+    });
+    await new Promise((r) => setTimeout(r, delays[i]));
+    const st = await fetchArticleAudioStatus(articleId);
+    const info = st?.[lang];
+    if (info?.cached) {
+      return {
+        isCached: false,
+        size_bytes: info.sizeBytes || 0,
+        mime_type: info.mimeType || 'audio/mpeg',
+        shard: info.shard || 'BACKBLAZE_B2',
+        audio_url: info.audioUrl
+      };
+    }
+    if (info?.error) {
+      const err = new Error(info.error);
+      err.quotaExhausted = Boolean(info.quotaExhausted);
+      throw err;
+    }
+  }
+  throw new Error('Background audio synthesis is still running. Click Status Refresh in a few seconds.');
+}
+
     // 3. Synthesize & compress Hindi Audio -> DB_AUDIO_HI
     activeStepId = 'audio_hi';
     notify('audio_hi', { status: 'running', detail: 'Synthesizing HI speech -> FFmpeg WebM compression -> D1 HI shard...' });
-    const audioHi = await triggerArticleAudioStep({ articleId, step: 'audio', lang: 'hi', forceRegenerate, overrides });
+    const rawAudioHi = await triggerArticleAudioStep({ articleId, step: 'audio', lang: 'hi', forceRegenerate, overrides });
+    const audioHi = await waitForAsyncAudioIfNeeded({ articleId, lang: 'hi', initialRes: rawAudioHi, stepId: 'audio_hi', notify });
     const hiKb = `${(Number(audioHi.size_bytes || 0) / 1024).toFixed(1)} KB`;
     notify('audio_hi', {
       status: 'done',
@@ -614,7 +644,8 @@ export async function runSequentialArticleAudioPipeline({
     // 5. Synthesize & compress English Audio -> DB_AUDIO_EN
     activeStepId = 'audio_en';
     notify('audio_en', { status: 'running', detail: 'Synthesizing EN speech -> FFmpeg WebM compression -> D1 EN shard...' });
-    const audioEn = await triggerArticleAudioStep({ articleId, step: 'audio', lang: 'en', forceRegenerate, overrides });
+    const rawAudioEn = await triggerArticleAudioStep({ articleId, step: 'audio', lang: 'en', forceRegenerate, overrides });
+    const audioEn = await waitForAsyncAudioIfNeeded({ articleId, lang: 'en', initialRes: rawAudioEn, stepId: 'audio_en', notify });
     const enKb = `${(Number(audioEn.size_bytes || 0) / 1024).toFixed(1)} KB`;
     notify('audio_en', {
       status: 'done',
