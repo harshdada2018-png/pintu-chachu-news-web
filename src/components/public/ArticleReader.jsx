@@ -12,6 +12,7 @@ import { t, translateCategoryName } from '../../services/uiTranslations';
 import { buildWhatsAppShareText, getWhatsAppShareUrl, copyFormattedShareCard } from '../../services/shareService';
 import { getMidArticleStory, getEndArticleStories } from '../../services/recommendationService';
 import { calculateReadingTime } from '../../utils/readingTime';
+import { formatExactArticleDateTime } from '../../utils/dateFormatter';
 import { isArticleOffline, toggleArticleOffline } from '../../services/bookmarkStorageService';
 
 const WhatsAppIcon = ({ size = 16, color = 'currentColor' }) => (
@@ -734,7 +735,7 @@ export default function ArticleReader({ article, articles = [], onBack, onSelect
 
             <div className="reader-byline-meta">
               <span className="byline-meta-item byline-published-at" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
-                <Calendar size={13} /> {activeArticle.published_at || t('justNow', currentLanguage)}
+                <Calendar size={13} /> {formatExactArticleDateTime(activeArticle, activeLang) || activeArticle.published_at || ''}
               </span>
               <span className="reader-reading-badge">
                 <Clock size={12} color="var(--accent-crimson)" /> {readingDuration.minutes} {t('minsRead', currentLanguage)}

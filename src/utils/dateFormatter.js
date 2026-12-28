@@ -163,6 +163,54 @@ export function formatPublishedTime(timeStr, targetLang = 'hi') {
 }
 
 /**
+ * Formats an article's exact publish/creation date and time (e.g. "28 Dec 2026, 10:29 pm")
+ * instead of showing a raw "justNow" fallback.
+ */
+export function formatExactArticleDateTime(article, targetLang = 'hi') {
+  if (!article) return '';
+  const candidates = [
+    article.published_at,
+    article.createdAt,
+    article.updatedAt,
+    article.scheduledPublishTime
+  ].filter(Boolean);
+
+  for (const raw of candidates) {
+    const str = String(raw).trim();
+    if (!str || /^(just now|justnow|अभी|अभी-अभी|हाल ही में)$/i.test(str)) continue;
+    const isIsoLike = /^\d{4}-\d{2}-\d{2}/.test(str) || str.includes('T');
+    if (isIsoLike) {
+      const isoNorm = /Z$|[+-]\d{2}:?\d{2}$/i.test(str) ? str : `${str}+05:30`;
+      const d = new Date(isoNorm);
+      if (!isNaN(d.getTime())) {
+        const langKey = TIME_LOCALES[targetLang] ? targetLang : (TIME_LOCALES[targetLang?.split('-')[0]] ? targetLang.split('-')[0] : 'en');
+        const localeTag = langKey === 'en' ? 'en-IN' : (langKey === 'hi' ? 'hi-IN' : `${langKey}-IN`);
+        const opts = {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+          hour: 'numeric',
+          minute: '2-digit',
+          hour12: true,
+          timeZone: 'Asia/Kolkata'
+        };
+        try {
+          return d.toLocaleString(localeTag, opts);
+        } catch {
+          return d.toLocaleString('en-IN', opts);
+        }
+      }
+    }
+  }
+
+  // Fallback to formatted published_at if it was a legacy string (never "justNow")
+  if (article.published_at && !/^(just now|justnow)$/i.test(String(article.published_at).trim())) {
+    return formatPublishedTime(article.published_at, targetLang);
+  }
+  return '';
+}
+
+/**
  * Resolve an immutable, deterministic ISO-8601 timestamp for SEO JSON-LD & RSS feeds.
  * Never returns a mutable wall-clock `new Date()` for existing stories without timestamps.
  */
