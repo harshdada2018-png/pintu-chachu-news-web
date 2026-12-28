@@ -888,12 +888,12 @@ export default function ReporterWorkspace({
                   समाचार का पूरा विवरण (Article Body) * {!originalLanguage && <span style={{ color: 'var(--accent-crimson)', fontSize: '0.8rem' }}>(भाषा चुनें)</span>}
                 </label>
                 <ArticleContentEditor 
-                  rows={9} 
+                  rows={14} 
                   value={content} 
                   onChange={(e) => setContent(e.target.value)}
                   placeholder={originalLanguage ? "यहाँ पूरा समाचार लिखें..." : "समाचार लिखने के लिए पहले ऊपर भाषा चुनें..."}
                   disabled={!originalLanguage}
-                  style={{ width: '100%', padding: '0.8rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-medium)', fontSize: '0.95rem', lineHeight: '1.6', cursor: originalLanguage ? 'text' : 'not-allowed', background: originalLanguage ? 'var(--bg-surface)' : 'var(--bg-secondary)' }}
+                  style={{ width: '100%', minHeight: '320px', resize: 'vertical', padding: '0.8rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-medium)', fontSize: '0.95rem', lineHeight: '1.65', cursor: originalLanguage ? 'text' : 'not-allowed', background: originalLanguage ? 'var(--bg-surface)' : 'var(--bg-secondary)' }}
                   required
                 />
               </div>

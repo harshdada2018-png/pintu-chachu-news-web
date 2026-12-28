@@ -608,10 +608,10 @@ export default function EditorWorkspace({
                   Full Article Body (पूरा समाचार संपादित करें):
                 </label>
                 <ArticleContentEditor
-                  rows={10}
+                  rows={14}
                   value={editedContent}
                   onChange={(e) => setEditedContent(e.target.value)}
-                  style={{ width: '100%', padding: '0.85rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-medium)', fontSize: '0.95rem', lineHeight: '1.65', resize: 'vertical', background: 'var(--bg-primary)', color: 'var(--text-main)' }}
+                  style={{ width: '100%', minHeight: '320px', padding: '0.85rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-medium)', fontSize: '0.95rem', lineHeight: '1.65', resize: 'vertical', background: 'var(--bg-primary)', color: 'var(--text-main)' }}
                 />
               </div>
 

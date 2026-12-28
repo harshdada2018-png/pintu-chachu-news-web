@@ -687,12 +687,12 @@ function StoryEditorModal({ article, categories, onClose, onSave, onOpenRevision
           <div style={{ opacity: formData.originalLanguage ? 1 : 0.55 }}>
             <label style={{ fontSize: '0.85rem', fontWeight: '800', display: 'block', marginBottom: '0.35rem', color: 'var(--text-main)' }}>Full Article Body Content</label>
             <ArticleContentEditor
-              rows={5}
+              rows={14}
               value={formData.content}
               disabled={!formData.originalLanguage}
               onChange={(e) => setFormData({ ...formData, content: e.target.value })}
               placeholder="Detailed news article body..."
-              style={{ width: '100%', padding: '0.65rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-medium)', fontSize: '0.875rem', fontFamily: 'monospace', background: 'var(--bg-main)', color: 'var(--text-main)', cursor: formData.originalLanguage ? 'text' : 'not-allowed' }}
+              style={{ width: '100%', minHeight: '320px', resize: 'vertical', padding: '0.75rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-medium)', fontSize: '0.92rem', lineHeight: '1.65', background: 'var(--bg-main)', color: 'var(--text-main)', cursor: formData.originalLanguage ? 'text' : 'not-allowed' }}
             />
           </div>
 
