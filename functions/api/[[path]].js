@@ -1119,8 +1119,6 @@ async function translateOrGetArticleEdge(db, env, articleId, targetLang, overrid
   };
 }
 
-const inFlightTtsJobs = new Map();
-
 async function synthesizeAndCacheAudioEdge({ env, articleId, lang, clipType = 'full_story', speechText, forceRegenerate = false }) {
   const targetLang = normalizeLang(lang || 'hi');
   const rawArticleId = String(articleId || 'general').replace(/[^a-zA-Z0-9-_]/g, '_');
@@ -1151,10 +1149,6 @@ async function synthesizeAndCacheAudioEdge({ env, articleId, lang, clipType = 'f
         dbSaved: true
       };
     }
-  }
-
-  if (inFlightTtsJobs.has(cacheKey)) {
-    return inFlightTtsJobs.get(cacheKey);
   }
 
   const jobPromise = (async () => {
@@ -1366,12 +1360,7 @@ async function synthesizeAndCacheAudioEdge({ env, articleId, lang, clipType = 'f
     };
   })();
 
-  inFlightTtsJobs.set(cacheKey, jobPromise);
-  try {
-    return await jobPromise;
-  } finally {
-    inFlightTtsJobs.delete(cacheKey);
-  }
+  return await jobPromise;
 }
 
 // ---------------------------------------------------------------------------
