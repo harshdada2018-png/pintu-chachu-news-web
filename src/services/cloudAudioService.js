@@ -451,8 +451,11 @@ export async function fetchArticleAudioStatus(articleId) {
 }
 
 export async function triggerArticleAudioStep({ articleId, step, lang, forceRegenerate = false, overrides = null }) {
+  const timeoutMs = step === 'audio' ? 180000 : 90000;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 70000);
+  const timer = setTimeout(() => {
+    controller.abort(new Error(`Audio step timed out after ${Math.round(timeoutMs / 1000)}s. Please try again.`));
+  }, timeoutMs);
   try {
     const res = await fetch('/api/tts/generate-article-audio', {
       method: 'POST',
@@ -477,6 +480,9 @@ export async function triggerArticleAudioStep({ articleId, step, lang, forceRege
     return data;
   } catch (err) {
     clearTimeout(timer);
+    if (err?.name === 'AbortError' || String(err?.message || '').includes('aborted without reason')) {
+      throw new Error(`Audio generation timed out after ${Math.round(timeoutMs / 1000)}s (long article or busy TTS server). Please retry.`);
+    }
     throw err;
   }
 }
