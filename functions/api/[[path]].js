@@ -671,13 +671,68 @@ function splitByEncodedByteLimit(text, maxEncodedBytes = 1200) {
   return pieces;
 }
 
+function splitByCharLimit(text, maxChars = 2800) {
+  const raw = String(text || '');
+  if (!raw.trim()) return [];
+  if (raw.length <= maxChars) return [raw];
+
+  const pieces = [];
+  const paragraphs = raw.split(/(\n+)/);
+  let current = '';
+
+  const pushPiece = (val) => {
+    if (val) pieces.push(val);
+  };
+
+  for (const part of paragraphs) {
+    if (!part) continue;
+    if ((current + part).length <= maxChars) {
+      current += part;
+      continue;
+    }
+    if (current) {
+      pushPiece(current);
+      current = '';
+    }
+    if (part.length <= maxChars) {
+      current = part;
+      continue;
+    }
+    const tokens = part.split(/([।.?!]\s+|\s+)/);
+    for (const tok of tokens) {
+      if (!tok) continue;
+      if ((current + tok).length <= maxChars) {
+        current += tok;
+      } else {
+        if (current) pushPiece(current);
+        if (tok.length <= maxChars) {
+          current = tok;
+        } else {
+          for (let i = 0; i < tok.length; i += maxChars) {
+            const slice = tok.slice(i, i + maxChars);
+            if (i + maxChars < tok.length) pushPiece(slice);
+            else current = slice;
+          }
+        }
+      }
+    }
+  }
+  if (current) pushPiece(current);
+  return pieces;
+}
+
 async function translateGoogleGtxSingle(chunk, tl, sl) {
   if (!String(chunk || '').trim()) return chunk;
   try {
-    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}&dt=t&q=${encodeURIComponent(chunk)}`;
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}&dt=t`;
     const res = await fetch(url, {
-      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; PublicSpark/1.0)' },
-      signal: AbortSignal.timeout(7000)
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded; charset=utf-8',
+        'User-Agent': 'Mozilla/5.0 (compatible; PublicSpark/1.0)'
+      },
+      body: `q=${encodeURIComponent(chunk)}`,
+      signal: AbortSignal.timeout(8000)
     });
     if (!res.ok) throw new Error(`GTX HTTP ${res.status}`);
     const data = await res.json();
@@ -701,7 +756,7 @@ async function translateGoogleGtx(text, targetLang, sourceLang = 'auto') {
   if (!raw.trim()) return '';
   const tl = normalizeLang(targetLang);
   const sl = sourceLang && sourceLang !== 'auto' ? normalizeLang(sourceLang) : 'auto';
-  const chunks = splitByEncodedByteLimit(raw, 1200);
+  const chunks = splitByCharLimit(raw, 2800);
   if (chunks.length === 0) return raw;
   if (chunks.length === 1) return translateGoogleGtxSingle(chunks[0], tl, sl);
 

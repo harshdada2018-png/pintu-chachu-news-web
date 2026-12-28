@@ -133,6 +133,50 @@ function splitByEncodedByteLimit(text, maxEncodedBytes = 1200) {
   return pieces;
 }
 
+function splitByCharLimit(text, maxChars = 2800) {
+  const raw = String(text || '');
+  if (!raw.trim()) return [];
+  if (raw.length <= maxChars) return [raw];
+  const pieces = [];
+  const paragraphs = raw.split(/(\n+)/);
+  let current = '';
+  for (const part of paragraphs) {
+    if (!part) continue;
+    if ((current + part).length <= maxChars) {
+      current += part;
+      continue;
+    }
+    if (current) {
+      pieces.push(current);
+      current = '';
+    }
+    if (part.length <= maxChars) {
+      current = part;
+      continue;
+    }
+    const tokens = part.split(/([।.?!]\s+|\s+)/);
+    for (const tok of tokens) {
+      if (!tok) continue;
+      if ((current + tok).length <= maxChars) {
+        current += tok;
+      } else {
+        if (current) pieces.push(current);
+        if (tok.length <= maxChars) {
+          current = tok;
+        } else {
+          for (let i = 0; i < tok.length; i += maxChars) {
+            const slice = tok.slice(i, i + maxChars);
+            if (i + maxChars < tok.length) pieces.push(slice);
+            else current = slice;
+          }
+        }
+      }
+    }
+  }
+  if (current) pieces.push(current);
+  return pieces;
+}
+
 async function translateViaBrowserGtx(text, targetLang, sourceLang = 'auto') {
   const clean = String(text || '').trim();
   if (!clean) return '';
@@ -140,14 +184,18 @@ async function translateViaBrowserGtx(text, targetLang, sourceLang = 'auto') {
   const sl = sourceLang && sourceLang !== 'auto' ? normalizeTargetLangCode(sourceLang) : 'auto';
   if (sl === tl) return clean;
   try {
-    const chunks = splitByEncodedByteLimit(clean, 1200);
+    const chunks = splitByCharLimit(clean, 2800);
     const out = new Array(chunks.length);
     for (let i = 0; i < chunks.length; i += 4) {
       const batch = chunks.slice(i, i + 4);
       const results = await Promise.all(batch.map(async (ch) => {
         if (!ch.trim()) return ch;
-        const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}&dt=t&q=${encodeURIComponent(ch)}`;
-        const res = await fetchWithTimeout(url, { method: 'GET' }, 8000);
+        const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}&dt=t`;
+        const res = await fetchWithTimeout(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=utf-8' },
+          body: `q=${encodeURIComponent(ch)}`
+        }, 8000);
         if (!res.ok) return ch;
         const data = await res.json();
         if (Array.isArray(data) && Array.isArray(data[0])) {
