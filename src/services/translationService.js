@@ -353,10 +353,11 @@ export function getCachedArticleObject(articleId, targetLang) {
       }
 
       // False-positive script validator:
-      // If target is English ('en'), content must not be majority Devanagari script (stale Hindi fallback)
-      if (targetLang === 'en' && parsed.content.length > 50) {
+      // Reject stale/partial Hindi leakage in non-Devanagari target languages
+      const normTarget = String(targetLang || '').toLowerCase();
+      if (!['hi', 'mr', 'ne'].includes(normTarget) && parsed.content.length > 50) {
         const devanagariCount = (parsed.content.match(/[\u0900-\u097F]/g) || []).length;
-        if (devanagariCount > (parsed.content.length * 0.4)) {
+        if (devanagariCount > Math.max(40, parsed.content.length * 0.05)) {
           localStorage.removeItem(key);
           return null;
         }

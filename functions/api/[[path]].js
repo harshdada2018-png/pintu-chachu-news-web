@@ -589,9 +589,9 @@ function isPoisonedEdgeTranslation(origTitle, transTitle, origBody, transBody, t
   if (origTitle && transTitle && origTitle.trim() === transTitle.trim() && targetLang !== 'hi') {
     return true;
   }
-  if (targetLang === 'en' && transBody && transBody.length > 50) {
+  if (!['hi', 'mr', 'ne'].includes(String(targetLang || '').toLowerCase()) && transBody && transBody.length > 50) {
     const devChars = (transBody.match(/[\u0900-\u097F]/g) || []).length;
-    if (devChars > transBody.length * 0.4) return true;
+    if (devChars > Math.max(40, transBody.length * 0.05)) return true;
   }
   return false;
 }
