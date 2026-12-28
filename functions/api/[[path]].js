@@ -1460,12 +1460,65 @@ async function handleApiRequest(request, env, context = null) {
         });
       }
 
+      const isSummaryFeed = url.searchParams.get('summary') === '1' && !(isStaff && scope === 'all');
+      if (isSummaryFeed) {
+        articles = articles.map(a => {
+          const { content, revisions: _revisions, gallery_images: _gallery_images, ...rest } = a;
+          const fallbackExcerpt = rest.excerpt || rest.summary || (typeof content === 'string' ? content.replace(/[#*_`>\[\]]/g, '').trim().slice(0, 180) : '');
+          return {
+            ...rest,
+            excerpt: fallbackExcerpt
+          };
+        });
+      }
+
       return jsonResponse(articles, 200, {
         'Cache-Control': (isStaff || scope === 'all' || dueScheduled.length > 0)
           ? 'private, no-store'
           : (hasUpcomingScheduled
             ? 'public, max-age=0, s-maxage=10, must-revalidate'
             : 'public, max-age=0, s-maxage=60, stale-while-revalidate=300'),
+        'Vary': 'Authorization'
+      });
+    }
+
+    // 1b. GET /api/articles/:id (Single Full Article Fetch for Reader)
+    if (request.method === 'GET' && path.startsWith('/api/articles/') && !path.endsWith('/revisions') && !path.endsWith('/live-updates')) {
+      const targetId = decodeURIComponent(path.slice('/api/articles/'.length)).trim();
+      if (!targetId) {
+        return jsonResponse({ success: false, error: 'Article ID required' }, 400);
+      }
+      const session = await getAuthSession(request, env);
+      const isStaff = session && ['reporter', 'editor', 'admin', 'developer'].includes(session.role);
+      const row = await db.prepare('SELECT data_json FROM articles WHERE id = ? OR slug = ?').bind(targetId, targetId).first();
+      if (!row) {
+        return jsonResponse({ success: false, error: 'Article not found' }, 404);
+      }
+      let art = JSON.parse(row.data_json);
+      const schedMs = art.scheduledPublishTime ? new Date(/Z$|[+-]\d{2}:?\d{2}$/i.test(String(art.scheduledPublishTime).trim()) ? String(art.scheduledPublishTime).trim() : `${String(art.scheduledPublishTime).trim()}+05:30`).getTime() : NaN;
+      const isPubliclyVisible = art.status === 'published' || !art.status || (art.status === 'scheduled' && !isNaN(schedMs) && schedMs <= Date.now());
+      if (!isStaff && !isPubliclyVisible) {
+        return jsonResponse({ success: false, error: 'Article not found' }, 404);
+      }
+      const imgUrl = art.featured_image || art.image || '';
+      if (imgUrl) {
+        art = { ...art, featured_image: imgUrl, image: art.image || imgUrl };
+      }
+      const [aggStats, likesStats] = await Promise.all([
+        getKv(db, 'analytics_agg_v1', null),
+        getKv(db, 'analytics_likes_v1', null)
+      ]);
+      const idKey = String(art.id);
+      if (typeof aggStats?.articles?.[idKey]?.views === 'number') {
+        art.views_count = aggStats.articles[idKey].views;
+      }
+      if (typeof likesStats?.[idKey]?.count === 'number') {
+        art.likes_count = likesStats[idKey].count;
+      }
+      return jsonResponse(art, 200, {
+        'Cache-Control': isStaff
+          ? 'private, no-store'
+          : 'public, max-age=0, s-maxage=60, stale-while-revalidate=300',
         'Vary': 'Authorization'
       });
     }

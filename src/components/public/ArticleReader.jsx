@@ -78,42 +78,62 @@ export default function ArticleReader({ article, articles = [], onBack, onSelect
     }
   }, [article?.id]);
 
-  // Dynamic real-time article translation when language changes or article opens
+  // Hydrate full article content when opened from lightweight homepage summary feed, then translate
   useEffect(() => {
     let isSubscribed = true;
 
     if (!article) return;
 
-    setDisplayArticle(article);
+    const loadAndTranslate = async () => {
+      let fullArt = article;
+      if (!fullArt.content && (fullArt.id || fullArt.slug)) {
+        setIsTranslating(true);
+        try {
+          const res = await fetch(`/api/articles/${encodeURIComponent(fullArt.id || fullArt.slug)}`);
+          if (res.ok) {
+            const fetched = await res.json();
+            if (fetched && fetched.id) {
+              fullArt = { ...fullArt, ...fetched };
+            }
+          }
+        } catch (err) {
+          console.warn('Failed to hydrate full article content:', err);
+        }
+      }
 
-    const sourceLang = (article.originalLanguage || 'hi').toLowerCase();
+      if (!isSubscribed) return;
+      setDisplayArticle(fullArt);
 
-    if (currentLanguage === sourceLang) {
-      setIsTranslating(false);
-      setShowOriginal(false);
-      return;
-    }
+      const sourceLang = (fullArt.originalLanguage || 'hi').toLowerCase();
 
-    if (article.currentLanguage === currentLanguage && article.content) {
-      setIsTranslating(false);
-      return;
-    }
+      if (currentLanguage === sourceLang) {
+        setIsTranslating(false);
+        setShowOriginal(false);
+        return;
+      }
 
-    setIsTranslating(true);
-    translateArticle(article, currentLanguage, { includeContent: true })
-      .then(translated => {
+      if (fullArt.currentLanguage === currentLanguage && fullArt.content) {
+        setIsTranslating(false);
+        return;
+      }
+
+      setIsTranslating(true);
+      try {
+        const translated = await translateArticle(fullArt, currentLanguage, { includeContent: true });
         if (isSubscribed) {
           setDisplayArticle(translated);
           setIsTranslating(false);
         }
-      })
-      .catch(err => {
+      } catch (err) {
         console.error('Failed to translate article in reader:', err);
         if (isSubscribed) {
-          setDisplayArticle(article);
+          setDisplayArticle(fullArt);
           setIsTranslating(false);
         }
-      });
+      }
+    };
+
+    loadAndTranslate();
 
     return () => {
       isSubscribed = false;

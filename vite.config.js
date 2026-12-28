@@ -33,6 +33,20 @@ function autoBackendPlugin() {
 export default defineConfig({
   base: '/',
   plugins: [react(), autoBackendPlugin()],
+  build: {
+    rolldownOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/react-dom') || id.includes('node_modules/react/')) {
+            return 'react-vendor';
+          }
+          if (id.includes('node_modules/lucide-react')) {
+            return 'icons-vendor';
+          }
+        }
+      }
+    }
+  },
   server: {
     watch: {
       ignored: ['**/vedio/**', '**/*.mp4', '**/server/data/**']

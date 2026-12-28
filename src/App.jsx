@@ -107,19 +107,16 @@ export default function App() {
   const [theme, setTheme] = useState('light');
   const [isLoading, setIsLoading] = useState(false);
   const [articlesResolved, setArticlesResolved] = useState(false);
-  const [showTopSkeleton, setShowTopSkeleton] = useState(false);
+  const [showTopSkeleton, setShowTopSkeleton] = useState(() => !getCachedNews()?.articles?.length);
 
-  // Anti-flicker 150ms delay before showing Top Stories skeleton
+  // Keep Top Stories skeleton visible immediately on cold load until articles resolve
   useEffect(() => {
     if (articlesResolved) {
       setShowTopSkeleton(false);
-      return;
-    }
-    const timer = setTimeout(() => {
+    } else if (!baseArticles || baseArticles.length === 0) {
       setShowTopSkeleton(true);
-    }, 150);
-    return () => clearTimeout(timer);
-  }, [articlesResolved]);
+    }
+  }, [articlesResolved, baseArticles]);
 
   // Failsafe Watchdog: Ensure loading screen NEVER stays for more than 1.5 seconds
   useEffect(() => {
@@ -671,7 +668,7 @@ export default function App() {
       })
       .catch(err => console.warn('[Backend Sync] Categories offline fallback:', err.message));
 
-    const articlesEndpoint = getSessionToken() ? '/api/articles?scope=all' : '/api/articles';
+    const articlesEndpoint = getSessionToken() ? '/api/articles?scope=all' : '/api/articles?summary=1';
     fetch(articlesEndpoint, {
       headers: getAuthHeaders()
     })
