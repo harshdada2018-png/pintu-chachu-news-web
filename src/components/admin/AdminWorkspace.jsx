@@ -10,6 +10,7 @@ import {
 import ArticleRevisionModal from './ArticleRevisionModal';
 import ArticleAudioGeneratorPanel from '../shared/ArticleAudioGeneratorPanel';
 import SubImagesManager from '../shared/SubImagesManager';
+import ArticleContentEditor from '../shared/ArticleContentEditor';
 import MediaLibraryDesk from './MediaLibraryDesk';
 import LiveUpdatesModal from './LiveUpdatesModal';
 import GrievanceDesk from './GrievanceDesk';
@@ -685,7 +686,7 @@ function StoryEditorModal({ article, categories, onClose, onSave, onOpenRevision
 
           <div style={{ opacity: formData.originalLanguage ? 1 : 0.55 }}>
             <label style={{ fontSize: '0.85rem', fontWeight: '800', display: 'block', marginBottom: '0.35rem', color: 'var(--text-main)' }}>Full Article Body Content</label>
-            <textarea
+            <ArticleContentEditor
               rows={5}
               value={formData.content}
               disabled={!formData.originalLanguage}

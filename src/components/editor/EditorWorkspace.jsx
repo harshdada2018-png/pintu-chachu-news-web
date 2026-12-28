@@ -5,6 +5,7 @@ import { DEFAULT_NEWSROOM_CATEGORIES } from '../../services/taxonomyService';
 import { uploadCompressedImageFile } from '../../services/mediaService';
 import ArticleAudioGeneratorPanel from '../shared/ArticleAudioGeneratorPanel';
 import SubImagesManager from '../shared/SubImagesManager';
+import ArticleContentEditor from '../shared/ArticleContentEditor';
 
 export default function EditorWorkspace({
   pendingArticles = [],
@@ -606,7 +607,7 @@ export default function EditorWorkspace({
                 <label style={{ display: 'block', fontSize: '0.9rem', fontWeight: '700', marginBottom: '0.45rem', color: 'var(--text-main)' }}>
                   Full Article Body (पूरा समाचार संपादित करें):
                 </label>
-                <textarea
+                <ArticleContentEditor
                   rows={10}
                   value={editedContent}
                   onChange={(e) => setEditedContent(e.target.value)}

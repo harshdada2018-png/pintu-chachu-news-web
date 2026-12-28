@@ -31,7 +31,8 @@ You can sell this platform as a **Base Newsroom Package** plus **Paid Add-On Mod
    - Reader accessibility font scaler (`A-` / `A` / `A+`).
    - Fact-Check & Source Credibility verification box.
    - In-article Smart Related Stories (`"Ye Bhi Padhein"`).
-   - Embedded YouTube / MP4 video player (`VideoEmbedPlayer.jsx`) and multi-image gallery slider.
+   - Embedded YouTube / MP4 video player (`VideoEmbedPlayer.jsx`), **1 Top Head Image + Inline Paragraph Sub-Images** (`markdownRenderer.jsx`) with face-safe `No Crop` default, and crisp broadsheet shimmer skeletons (`src/index.css`).
+   - Lightweight homepage summary feed (`?summary=1`) + single-article hydration (`GET /api/articles/:id`) + Vite vendor code-splitting for fast mobile loading.
    - Native Browser History API deep linking (`/article/:slug`) + Server-Side Dynamic Meta/SSR pre-rendering (`functions/api/[[path]].js`).
 4. **Search, Offline Bookmarks & Sharing:**
    - Left-side animated Search Drawer (`SearchDrawer.jsx`) + full Search Page (`SearchPage.jsx`).
@@ -48,7 +49,7 @@ You can sell this platform as a **Base Newsroom Package** plus **Paid Add-On Mod
    - Supports Hindi, English, Bengali, Marathi, Telugu, Tamil, Gujarati, Kannada, Malayalam, Punjabi, Odia, Assamese, Urdu, Japanese, Traditional Chinese, French, Italian, Indonesian, and Russian.
 2. **3-Layer Caching & Cost Control:**
    - Client local cache + Cloudflare D1 `translations` table + Edge cache so each translated article is stored once and served free to subsequent readers.
-   - Single-batch Gemini API translation with `429` quota protection and Google GTX fallback.
+   - Single-batch Gemini API translation with `429` quota protection, **`POST` (`2,800`-char) chunked Google GTX + MyMemory fallback** (supports up to `15,000` chars / `~2,500–3,000` words per article), and `5%` partial-cache auto-healing.
    - Mandatory `originalLanguage` resolution (supports Hindi-first, English-first, or any source language).
 3. **Regional Typography Studio (`VisualFontPicker.jsx`):**
    - Per-language heading and body font customization (e.g., Devanagari, Bengali, Nastaliq Urdu, Tamil, Telugu, Playfair Display) with mobile scaling controls.
@@ -77,8 +78,9 @@ You can sell this platform as a **Base Newsroom Package** plus **Paid Add-On Mod
    - Article Revision History & 1-click Rollback modal (`ArticleRevisionModal.jsx`).
 3. **Live Breaking News Timeline (`LiveUpdatesModal.jsx`):**
    - Minute-by-minute live-blog micro-updates attached to breaking stories with automatic client polling.
-4. **Media Library & Image CDN (`MediaLibraryDesk.jsx`):**
+4. **Media Library, Inline Sub-Images & Image Resize/Crop (`MediaLibraryDesk.jsx`, `SubImagesManager.jsx`):**
    - Client-side WebP compression before upload + ImgBB unlimited cloud CDN integration + central searchable media gallery with attribution/credits.
+   - **Shared Sub-Images & Crop Manager (Admin/Editor/Reporter):** Select Top Head Image, pin sub-images (`Auto` or `After Paragraph 1..10`) with captions, and customize width (`100% / 80% / 60% / 42%`), aspect ratio (`No Crop / 16:9 / 4:3 / 1:1 / 4:5`), and crop focal point (`Top-Face / Center / Bottom`).
 
 ---
 
@@ -118,7 +120,7 @@ You can sell this platform as a **Base Newsroom Package** plus **Paid Add-On Mod
    - Includes 10-minute Render worker keep-alive trigger.
 2. **1-Click Web Backup Upload & Restore (`StorageSettings.jsx`, `backupRestoreParser.js`):**
    - Upload `PublicSpark_5Day_Backup.zip`, `2_database_backup.zip`, or `.json` directly in Admin -> Storage & Backup, preview table counts, and restore to live Cloudflare D1 with `RESTORE` confirmation.
-   - Also includes Local/VPS CLI restore (`npm run restore-backup`) and pure FIFO/LRU cloud storage quota cleanup.
+   - Also includes Local/VPS CLI restore (`npm run restore-backup`), pure FIFO/LRU cloud storage quota cleanup, and **Dual-Backend Portability** (runs on Cloudflare Pages + D1 Edge or standalone VPS Node.js `server/server.js` with zero frontend changes).
 3. **SEO, Google News & Feeds (`functions/api/[[path]].js`):**
    - Dynamic `sitemap.xml`, Google News `news-sitemap.xml`, `rss.xml`, `robots.txt`, and JSON-LD `NewsArticle` structured data.
 

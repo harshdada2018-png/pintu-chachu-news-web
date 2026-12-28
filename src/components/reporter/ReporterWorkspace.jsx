@@ -6,6 +6,7 @@ import { SUPPORTED_LANGUAGES } from '../../services/translationService';
 import { getSessionStaffName, getSessionStaffEmail } from '../../services/authClient';
 import MediaLibraryDesk from '../admin/MediaLibraryDesk';
 import SubImagesManager from '../shared/SubImagesManager';
+import ArticleContentEditor from '../shared/ArticleContentEditor';
 
 export default function ReporterWorkspace({ 
   onAddNewArticle, 
@@ -886,7 +887,7 @@ export default function ReporterWorkspace({
                 <label style={{ display: 'block', fontWeight: '700', fontSize: '0.875rem', marginBottom: '0.4rem' }}>
                   समाचार का पूरा विवरण (Article Body) * {!originalLanguage && <span style={{ color: 'var(--accent-crimson)', fontSize: '0.8rem' }}>(भाषा चुनें)</span>}
                 </label>
-                <textarea 
+                <ArticleContentEditor 
                   rows={9} 
                   value={content} 
                   onChange={(e) => setContent(e.target.value)}

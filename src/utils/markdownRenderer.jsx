@@ -121,9 +121,9 @@ export default function MarkdownRenderer({ content, fontSize, fontSizeMode = 'md
     }
 
     // Heading H3 (###)
-    if (trimmed.startsWith('### ')) {
+    if (trimmed.startsWith('###')) {
       flushList();
-      const headingText = trimmed.replace(/^###\s+/, '');
+      const headingText = trimmed.replace(/^###\s*/, '');
       elements.push(
         <h3 key={index} style={{ 
           fontFamily: 'var(--font-serif)', 
@@ -140,9 +140,9 @@ export default function MarkdownRenderer({ content, fontSize, fontSizeMode = 'md
     }
 
     // Heading H2 (##)
-    if (trimmed.startsWith('## ')) {
+    if (trimmed.startsWith('##')) {
       flushList();
-      const headingText = trimmed.replace(/^##\s+/, '');
+      const headingText = trimmed.replace(/^##\s*/, '');
       elements.push(
         <h2 key={index} style={{ 
           fontFamily: 'var(--font-serif)', 
