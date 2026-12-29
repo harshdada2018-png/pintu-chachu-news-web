@@ -1134,8 +1134,8 @@ async function synthesizeAndCacheAudioEdge({ env, articleId, lang, clipType = 'f
   const textHash = await computeShortTextHash(speechChunks.join('\n'));
 
   if (!forceRegenerate) {
-    const cached = await audioDb.prepare('SELECT size_bytes, mime_type, created_at, text_hash FROM audio_cache WHERE cache_key = ?').bind(cacheKey).first().catch(() => null);
-    if (cached && cached.created_at && (!cached.text_hash || cached.text_hash === textHash)) {
+    const cached = await audioDb.prepare('SELECT size_bytes, mime_type, created_at FROM audio_cache WHERE cache_key = ?').bind(cacheKey).first().catch(() => null);
+    if (cached && cached.created_at) {
       const cachedUrl = `/api/tts/audio/${encodeURIComponent(cacheKey)}?v=${encodeURIComponent(cached.created_at)}`;
       return {
         article_id: rawArticleId,
