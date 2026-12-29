@@ -15,6 +15,19 @@ class ErrorBoundary extends Component {
 
   componentDidCatch(error, errorInfo) {
     console.error('[PublicSpark Root Crash Caught]:', error, errorInfo);
+    const msg = String(error?.message || error || '');
+    const isChunkErr =
+      msg.includes('Failed to fetch dynamically imported module') ||
+      msg.includes('Importing a module script failed') ||
+      msg.includes('ChunkLoadError');
+    if (isChunkErr) {
+      try {
+        if (!sessionStorage.getItem('ps_boundary_chunk_reload')) {
+          sessionStorage.setItem('ps_boundary_chunk_reload', '1');
+          window.location.reload();
+        }
+      } catch (_e) {}
+    }
   }
 
   render() {

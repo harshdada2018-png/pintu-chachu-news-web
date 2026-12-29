@@ -6,17 +6,61 @@ import ArticleLink from './components/common/ArticleLink';
 import CategoryShelvesSection from './components/public/CategoryShelvesSection';
 import PartnerUnit from './components/common/PartnerUnit';
 
-const ArticleReader = lazy(() => import('./components/public/ArticleReader'));
-const ReporterWorkspace = lazy(() => import('./components/reporter/ReporterWorkspace'));
-const EditorWorkspace = lazy(() => import('./components/editor/EditorWorkspace'));
-const AdminWorkspace = lazy(() => import('./components/admin/AdminWorkspace'));
-const SearchPage = lazy(() => import('./components/public/SearchPage'));
-const LegalModal = lazy(() => import('./components/common/LegalModal'));
-const GrievanceModal = lazy(() => import('./components/public/GrievanceModal'));
-const ConfidentialTipModal = lazy(() => import('./components/public/ConfidentialTipModal'));
-const SavedStoriesDrawer = lazy(() => import('./components/public/SavedStoriesDrawer'));
-const SearchDrawer = lazy(() => import('./components/public/SearchDrawer'));
-const StaffLoginModal = lazy(() => import('./components/auth/StaffLoginModal'));
+function isChunkLoadError(err) {
+  const msg = String(err?.message || err || '');
+  return (
+    msg.includes('Failed to fetch dynamically imported module') ||
+    msg.includes('Importing a module script failed') ||
+    msg.includes('error loading dynamically imported module') ||
+    msg.includes('ChunkLoadError') ||
+    msg.includes('Loading chunk')
+  );
+}
+
+function lazyWithRetry(importer, chunkKey) {
+  return lazy(async () => {
+    const reloadFlag = `ps_chunk_reload_${chunkKey}`;
+    const delays = [350, 900];
+    let lastError = null;
+    for (let attempt = 0; attempt <= delays.length; attempt++) {
+      try {
+        const mod = await importer();
+        try {
+          sessionStorage.removeItem(reloadFlag);
+        } catch (_e) {}
+        return mod;
+      } catch (err) {
+        lastError = err;
+        if (!isChunkLoadError(err) || attempt === delays.length) break;
+        await new Promise(resolve => setTimeout(resolve, delays[attempt]));
+      }
+    }
+    if (isChunkLoadError(lastError)) {
+      let alreadyReloaded = false;
+      try {
+        alreadyReloaded = sessionStorage.getItem(reloadFlag) === '1';
+        if (!alreadyReloaded) sessionStorage.setItem(reloadFlag, '1');
+      } catch (_e) {}
+      if (!alreadyReloaded && typeof window !== 'undefined') {
+        window.location.reload();
+        return new Promise(() => {});
+      }
+    }
+    throw lastError;
+  });
+}
+
+const ArticleReader = lazyWithRetry(() => import('./components/public/ArticleReader'), 'article-reader');
+const ReporterWorkspace = lazyWithRetry(() => import('./components/reporter/ReporterWorkspace'), 'reporter-workspace');
+const EditorWorkspace = lazyWithRetry(() => import('./components/editor/EditorWorkspace'), 'editor-workspace');
+const AdminWorkspace = lazyWithRetry(() => import('./components/admin/AdminWorkspace'), 'admin-workspace');
+const SearchPage = lazyWithRetry(() => import('./components/public/SearchPage'), 'search-page');
+const LegalModal = lazyWithRetry(() => import('./components/common/LegalModal'), 'legal-modal');
+const GrievanceModal = lazyWithRetry(() => import('./components/public/GrievanceModal'), 'grievance-modal');
+const ConfidentialTipModal = lazyWithRetry(() => import('./components/public/ConfidentialTipModal'), 'tip-modal');
+const SavedStoriesDrawer = lazyWithRetry(() => import('./components/public/SavedStoriesDrawer'), 'saved-drawer');
+const SearchDrawer = lazyWithRetry(() => import('./components/public/SearchDrawer'), 'search-drawer');
+const StaffLoginModal = lazyWithRetry(() => import('./components/auth/StaffLoginModal'), 'staff-login');
 import { getSessionToken, getSessionRole, getSessionStaffName, getSessionStaffEmail, getAuthHeaders, clearStaffSession, initInactivityWatchdog } from './services/authClient';
 import { initCredentialCacheSanitizer } from './services/credentialCacheSanitizer';
 import { fetchAdSettings } from './services/monetizationService';
