@@ -772,6 +772,40 @@ async function translateGoogleGtx(text, targetLang, sourceLang = 'auto') {
   return out.join('');
 }
 
+async function translateWithAppsScript(texts, targetLang, sourceLang = 'auto', env = {}) {
+  const endpoint = String(env?.APPS_SCRIPT_TRANSLATE_URL || '').trim();
+  const secret = String(env?.APPS_SCRIPT_TRANSLATE_SECRET || '').trim();
+  if (!endpoint || !secret) {
+    throw new Error('APPS_SCRIPT_TRANSLATE_URL or APPS_SCRIPT_TRANSLATE_SECRET missing');
+  }
+  const tl = normalizeLang(targetLang || 'hi');
+  const sl = sourceLang && sourceLang !== 'auto' ? normalizeLang(sourceLang) : 'auto';
+  const list = Array.isArray(texts) ? texts.map(t => String(t ?? '')) : [String(texts ?? '')];
+  if (list.every(t => !t.trim())) return list;
+
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      secret,
+      sourceLang: sl,
+      targetLang: tl,
+      texts: list
+    }),
+    redirect: 'follow',
+    signal: AbortSignal.timeout(22000)
+  });
+
+  if (!res.ok) {
+    throw new Error(`Apps Script HTTP ${res.status}`);
+  }
+  const data = await res.json();
+  if (!data || !data.success || !Array.isArray(data.translations)) {
+    throw new Error(data?.error || 'Apps Script returned invalid payload');
+  }
+  return data.translations.map((item, idx) => String(item ?? list[idx] ?? ''));
+}
+
 async function callGeminiEdge(prompt, apiKey, isJson = false, timeoutMs = 8000) {
   if (!apiKey) throw new Error('GEMINI_API_KEY missing');
   const models = ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.0-flash'];
@@ -1074,33 +1108,53 @@ async function translateOrGetArticleEdge(db, env, articleId, targetLang, overrid
     : src;
 
   try {
-    const prompt = `Translate this complete news story accurately from ${effectiveSrc} to ${target}. Return strictly valid JSON with keys {"title", "summary", "highlights", "body"}. Preserve markdown formatting in body:\n${JSON.stringify({ title: rawTitle, summary: rawSummary, highlights: rawHighlights, body: rawBody })}`;
-    const rawAi = await callGeminiEdge(prompt, env.GEMINI_API_KEY, true, 14000);
-    const parsedRaw = JSON.parse(rawAi.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim());
-    const parsed = Array.isArray(parsedRaw) ? (parsedRaw[0] || {}) : (parsedRaw || {});
-    tTitle = String(parsed.title || '').trim();
-    tSummary = String(parsed.summary || '').trim();
-    if (Array.isArray(parsed.highlights) && parsed.highlights.length > 0) tHighlights = parsed.highlights;
-    tBody = String(parsed.body || '').trim();
-
-    const titleUnchanged = Boolean(rawTitle.trim()) && (!tTitle || tTitle === rawTitle.trim());
-    const bodyUnchanged = Boolean(rawBody.trim()) && (!tBody || tBody === rawBody.trim());
-    if (titleUnchanged && bodyUnchanged) {
-      throw new Error('Gemini returned empty or unchanged translation');
+    if (env?.APPS_SCRIPT_TRANSLATE_URL && env?.APPS_SCRIPT_TRANSLATE_SECRET) {
+      const gasPayload = [rawTitle, rawSummary, rawBody, ...rawHighlights];
+      const gasOut = await translateWithAppsScript(gasPayload, target, effectiveSrc, env);
+      tTitle = String(gasOut[0] || '').trim();
+      tSummary = rawSummary ? String(gasOut[1] || '').trim() : '';
+      tBody = String(gasOut[2] || '').trim();
+      if (rawHighlights.length > 0) {
+        tHighlights = gasOut.slice(3).map((h, i) => String(h || rawHighlights[i] || '').trim());
+      }
+      const titleUnchanged = Boolean(rawTitle.trim()) && (!tTitle || tTitle === rawTitle.trim());
+      const bodyUnchanged = Boolean(rawBody.trim()) && (!tBody || tBody === rawBody.trim());
+      if (titleUnchanged && bodyUnchanged) {
+        throw new Error('Apps Script returned empty or unchanged translation');
+      }
+    } else {
+      throw new Error('Apps Script not configured');
     }
-  } catch (_geminiErr) {
-    const [gTitle, gSummary, gBody, gHl] = await Promise.all([
-      translateGoogleGtx(rawTitle, target, effectiveSrc).catch(() => rawTitle),
-      rawSummary ? translateGoogleGtx(rawSummary, target, effectiveSrc).catch(() => rawSummary) : Promise.resolve(''),
-      translateGoogleGtx(rawBody, target, effectiveSrc).catch(() => rawBody),
-      rawHighlights.length > 0
-        ? Promise.all(rawHighlights.map(h => translateGoogleGtx(h, target, effectiveSrc).catch(() => h)))
-        : Promise.resolve([])
-    ]);
-    tTitle = gTitle;
-    tSummary = gSummary;
-    tBody = gBody;
-    if (Array.isArray(gHl) && gHl.length > 0) tHighlights = gHl;
+  } catch (_gasErr) {
+    try {
+      const prompt = `Translate this complete news story accurately from ${effectiveSrc} to ${target}. Return strictly valid JSON with keys {"title", "summary", "highlights", "body"}. Preserve markdown formatting in body:\n${JSON.stringify({ title: rawTitle, summary: rawSummary, highlights: rawHighlights, body: rawBody })}`;
+      const rawAi = await callGeminiEdge(prompt, env.GEMINI_API_KEY, true, 14000);
+      const parsedRaw = JSON.parse(rawAi.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim());
+      const parsed = Array.isArray(parsedRaw) ? (parsedRaw[0] || {}) : (parsedRaw || {});
+      tTitle = String(parsed.title || '').trim();
+      tSummary = String(parsed.summary || '').trim();
+      if (Array.isArray(parsed.highlights) && parsed.highlights.length > 0) tHighlights = parsed.highlights;
+      tBody = String(parsed.body || '').trim();
+
+      const titleUnchanged = Boolean(rawTitle.trim()) && (!tTitle || tTitle === rawTitle.trim());
+      const bodyUnchanged = Boolean(rawBody.trim()) && (!tBody || tBody === rawBody.trim());
+      if (titleUnchanged && bodyUnchanged) {
+        throw new Error('Gemini returned empty or unchanged translation');
+      }
+    } catch (_geminiErr) {
+      const [gTitle, gSummary, gBody, gHl] = await Promise.all([
+        translateGoogleGtx(rawTitle, target, effectiveSrc).catch(() => rawTitle),
+        rawSummary ? translateGoogleGtx(rawSummary, target, effectiveSrc).catch(() => rawSummary) : Promise.resolve(''),
+        translateGoogleGtx(rawBody, target, effectiveSrc).catch(() => rawBody),
+        rawHighlights.length > 0
+          ? Promise.all(rawHighlights.map(h => translateGoogleGtx(h, target, effectiveSrc).catch(() => h)))
+          : Promise.resolve([])
+      ]);
+      tTitle = gTitle;
+      tSummary = gSummary;
+      tBody = gBody;
+      if (Array.isArray(gHl) && gHl.length > 0) tHighlights = gHl;
+    }
   }
 
   const nowIso = new Date().toISOString();
@@ -2044,15 +2098,32 @@ async function handleApiRequest(request, env, context = null) {
       if (uncached.length > 0) {
         let translated = null;
         try {
-          const prompt = `Translate the following news headlines and summaries to ${target}. Return strictly a JSON array with objects { "id", "title", "summary" }:\n${JSON.stringify(uncached)}`;
-          const raw = await callGeminiEdge(prompt, env.GEMINI_API_KEY, true);
-          translated = JSON.parse(raw.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim());
-        } catch (_e) {
-          translated = await Promise.all(uncached.map(async (u) => ({
-            id: u.id,
-            title: await translateGoogleGtx(u.title || '', target, src).catch(() => u.title),
-            summary: u.summary ? await translateGoogleGtx(u.summary, target, src).catch(() => u.summary) : ''
-          })));
+          if (env?.APPS_SCRIPT_TRANSLATE_URL && env?.APPS_SCRIPT_TRANSLATE_SECRET) {
+            const flatTexts = [];
+            uncached.forEach(u => {
+              flatTexts.push(u.title || '', u.summary || '');
+            });
+            const gasRes = await translateWithAppsScript(flatTexts, target, src, env);
+            translated = uncached.map((u, idx) => ({
+              id: u.id,
+              title: gasRes[idx * 2] || u.title || '',
+              summary: u.summary ? (gasRes[idx * 2 + 1] || u.summary) : ''
+            }));
+          } else {
+            throw new Error('Apps Script not configured');
+          }
+        } catch (_gasBatchErr) {
+          try {
+            const prompt = `Translate the following news headlines and summaries to ${target}. Return strictly a JSON array with objects { "id", "title", "summary" }:\n${JSON.stringify(uncached)}`;
+            const raw = await callGeminiEdge(prompt, env.GEMINI_API_KEY, true);
+            translated = JSON.parse(raw.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim());
+          } catch (_e) {
+            translated = await Promise.all(uncached.map(async (u) => ({
+              id: u.id,
+              title: await translateGoogleGtx(u.title || '', target, src).catch(() => u.title),
+              summary: u.summary ? await translateGoogleGtx(u.summary, target, src).catch(() => u.summary) : ''
+            })));
+          }
         }
         const nowIso = new Date().toISOString();
         for (const tr of (Array.isArray(translated) ? translated : [])) {
@@ -2104,7 +2175,17 @@ async function handleApiRequest(request, env, context = null) {
         });
       }
 
-      const translatedText = await translateGoogleGtx(body.text || '', target, src).catch(() => body.text);
+      let translatedText = body.text || '';
+      if (env?.APPS_SCRIPT_TRANSLATE_URL && env?.APPS_SCRIPT_TRANSLATE_SECRET) {
+        try {
+          const gasSingle = await translateWithAppsScript([translatedText], target, src, env);
+          if (gasSingle[0]) translatedText = gasSingle[0];
+        } catch (_gasTextErr) {
+          translatedText = await translateGoogleGtx(body.text || '', target, src).catch(() => body.text);
+        }
+      } else {
+        translatedText = await translateGoogleGtx(body.text || '', target, src).catch(() => body.text);
+      }
       return jsonResponse({ translatedText, isCached: false, status: 'done' });
     }
 
@@ -3957,6 +4038,7 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
             dbAudioHi: !!env.DB_AUDIO_HI,
             dbAudioEn: !!env.DB_AUDIO_EN,
             renderAudioWorker: !!(env.RENDER_AUDIO_URL && env.RENDER_AUDIO_SECRET),
+            appsScriptTranslate: !!(env.APPS_SCRIPT_TRANSLATE_URL && env.APPS_SCRIPT_TRANSLATE_SECRET),
             geminiTranslate: !!env.GEMINI_API_KEY,
             geminiTts: !!(env.GEMINI_TTS_API_KEY || env.GEMINI_API_KEY),
             imgbb: !!env.IMGBB_API_KEY,
