@@ -88,6 +88,34 @@ function splitForGas_(text, maxChars) {
   return pieces;
 }
 
+function translateChunkFallback_(chunk, srcLang, tgtLang) {
+  const sl = srcLang || (/[\u0900-\u097F]/.test(chunk) ? 'hi' : 'en');
+  if (sl.toLowerCase() === tgtLang.toLowerCase()) return chunk;
+
+  // MyMemory GET API caps each query at 500 chars; split safely into <= 450-char sub-chunks.
+  const subChunks = splitForGas_(chunk, 450);
+  const out = subChunks.map(function (part) {
+    if (!part || !part.trim()) return part;
+    const url = 'https://api.mymemory.translated.net/get?q=' +
+      encodeURIComponent(part.trim()) +
+      '&langpair=' + encodeURIComponent(sl + '|' + tgtLang);
+    const res = UrlFetchApp.fetch(url, {
+      method: 'get',
+      muteHttpExceptions: true
+    });
+    if (res.getResponseCode() !== 200) {
+      throw new Error('MyMemory HTTP ' + res.getResponseCode());
+    }
+    const data = JSON.parse(res.getContentText());
+    const translated = data && data.responseData && data.responseData.translatedText;
+    if (translated && String(translated).indexOf('MYMEMORY WARNING') === -1) {
+      return translated;
+    }
+    throw new Error('MyMemory returned empty or quota warning');
+  });
+  return out.join(' ');
+}
+
 function translateTextWithGas_(text, srcLang, tgtLang) {
   const raw = String(text || '');
   if (!raw.trim()) return '';
@@ -98,7 +126,11 @@ function translateTextWithGas_(text, srcLang, tgtLang) {
   const translatedChunks = chunks.map(function (chunk) {
     if (!chunk || !chunk.trim()) return chunk;
     callsUsed++;
-    return LanguageApp.translate(chunk, srcLang, tgtLang);
+    try {
+      return LanguageApp.translate(chunk, srcLang, tgtLang);
+    } catch (_langErr) {
+      return translateChunkFallback_(chunk, srcLang, tgtLang);
+    }
   });
 
   return {
@@ -163,7 +195,9 @@ function doPost(e) {
 function testTranslatorNow() {
   const sampleEnToHi = translateTextWithGas_('Breaking news: PublicSpark newsroom is live across 19 languages.', 'en', 'hi');
   const sampleHiToBn = translateTextWithGas_('बड़ी खबर: पब्लिकस्पार्क न्यूज़ रूम अब 19 भाषाओं में उपलब्ध है।', 'hi', 'bn');
+  const sampleHiToAs = translateTextWithGas_('बड़ी खबर: पब्लिकस्पार्क न्यूज़ रूम अब 19 भाषाओं में उपलब्ध है।', 'hi', 'as');
   Logger.log('EN -> HI: ' + JSON.stringify(sampleEnToHi));
   Logger.log('HI -> BN: ' + JSON.stringify(sampleHiToBn));
+  Logger.log('HI -> AS: ' + JSON.stringify(sampleHiToAs));
 }
 
