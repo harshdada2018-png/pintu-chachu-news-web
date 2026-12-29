@@ -180,7 +180,7 @@ async function fetchGeminiRawAudio(cleanText) {
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(85000),
+        signal: AbortSignal.timeout(150000),
         body: JSON.stringify({
           contents: [{ parts: [{ text: cleanText }] }],
           generationConfig: { responseModalities: ['AUDIO'] }
@@ -370,7 +370,7 @@ export function createWorkerServer() {
         if (body.audioBase64) {
           rawBuffer = Buffer.from(String(body.audioBase64), 'base64');
         } else {
-          const chunks = splitSpeechChunks(body.text || '', 1800, 6);
+          const chunks = splitSpeechChunks(body.text || '', 4000, 3);
           if (chunks.length === 0) {
             return sendJson(res, 400, { success: false, error: 'Either text or audioBase64 is required.' });
           }
@@ -416,7 +416,7 @@ export function createWorkerServer() {
         }
         const bitrateKbps = Number(body.bitrateKbps || 24);
         const outputFormat = String(body.format || 'mp3').toLowerCase() === 'webm' ? 'webm' : 'mp3';
-        const chunks = body.audioBase64 ? [] : splitSpeechChunks(body.text || '', 1800, 6);
+        const chunks = body.audioBase64 ? [] : splitSpeechChunks(body.text || '', 4000, 3);
         if (!body.audioBase64 && chunks.length === 0) {
           return sendJson(res, 400, { success: false, error: 'Either text or audioBase64 is required.' });
         }

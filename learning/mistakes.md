@@ -988,3 +988,9 @@ This document records significant mistakes, root causes, verified solutions, and
 
 
 
+### Mistake 81: Recommending Ephemeral `/tmp` Disk Buffering on Render Free Tier Before Checking Platform Docs
+- **Mistake**: Suggested saving raw TTS PCM audio to Render `/tmp` disk before FFmpeg compression as a way to bypass the 512 MB RAM limit without first verifying Render Free Tier filesystem constraints.
+- **Root Cause**: Assumed `/tmp` on Render Free Web Services acts as a separate, free disk pool independent of container memory. Official Render documentation confirms that Free Web Services have no persistent disks, wipe ephemeral filesystem changes on restart/spin-down, and `/tmp` can map to memory-backed storage (`tmpfs`) or share the 512 MB container memory pool — meaning large writes to `/tmp` still count toward RAM and can trigger OOM crashes.
+- **Actual Impact**: Caught during architectural review before writing any code; prevented unnecessary disk I/O and false OOM safety assumptions.
+- **Verified Solution**: Kept the stateless in-memory `stdin -> stdout` FFmpeg pipe in `render-audio-worker/server.js` (confirmed ~41 MB idle / ~100-130 MB peak out of 512 MB RAM) combined with Backblaze B2 (`10 GB` free) for persistent compressed MP3 storage.
+- **Prevention Method**: Always check official hosting/cloud platform documentation (RAM, `/tmp` tmpfs behavior, ephemeral disk limits, subrequest caps) BEFORE proposing or recommending an infrastructure workaround. Never assume container `/tmp` is separate from RAM.

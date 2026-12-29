@@ -743,6 +743,7 @@ async function translateGoogleGtxSingle(chunk, tl, sl) {
     throw new Error('GTX returned unchanged text');
   } catch (_gtxErr) {
     const subParts = splitByEncodedByteLimit(chunk, 420);
+    if (subParts.length > 4) return chunk;
     const out = [];
     for (const part of subParts) {
       out.push(await translateMyMemorySingle(part, tl, sl).catch(() => part));

@@ -594,7 +594,7 @@ export async function runSequentialArticleAudioPipeline({
 
 async function waitForAsyncAudioIfNeeded({ articleId, lang, initialRes, stepId, notify }) {
   if (!initialRes?.asyncPending) return initialRes;
-  const delays = [25000, 25000, 20000, 20000, 20000];
+  const delays = [25000, 25000, 25000, 25000, 25000, 25000];
   for (let i = 0; i < delays.length; i++) {
     notify(stepId, {
       status: 'running',
