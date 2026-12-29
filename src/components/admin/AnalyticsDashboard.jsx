@@ -418,9 +418,9 @@ export default function AnalyticsDashboard({ articles }) {
         {/* 4. Hourly Peak Traffic Bar */}
         {chartType === 'hourly' && (
           <div style={{ width: '100%', overflowX: 'auto', padding: '0.5rem 0' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', height: '160px', padding: '0 1rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', minHeight: '175px', gap: '0.5rem', padding: '0.5rem 1rem 0' }}>
               {hourlyData.map((h, idx) => (
-                <div key={idx} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.5rem', flex: 1 }}>
+                <div key={idx} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.45rem', flex: 1, minWidth: '42px' }}>
                   <span style={{ fontSize: '0.75rem', fontWeight: '800', color: 'var(--accent-blue)' }}>{h.pct}%</span>
                   <div 
                     style={{ 
@@ -431,8 +431,7 @@ export default function AnalyticsDashboard({ articles }) {
                       transition: 'height 0.4s ease'
                     }} 
                   />
-                  <span style={{ fontSize: '0.75rem', fontWeight: '700', color: 'var(--text-main)' }}>{h.hour}</span>
-                  <span style={{ fontSize: '0.65rem', color: 'var(--text-subtle)' }}>{h.label}</span>
+                  <span style={{ fontSize: '0.75rem', fontWeight: '700', color: 'var(--text-main)', whiteSpace: 'nowrap' }}>{h.hour}</span>
                 </div>
               ))}
             </div>
