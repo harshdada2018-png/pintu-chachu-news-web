@@ -184,18 +184,14 @@ async function translateViaBrowserGtx(text, targetLang, sourceLang = 'auto') {
   const sl = sourceLang && sourceLang !== 'auto' ? normalizeTargetLangCode(sourceLang) : 'auto';
   if (sl === tl) return clean;
   try {
-    const chunks = splitByCharLimit(clean, 2800);
+    const chunks = splitByCharLimit(clean, 1400);
     const out = new Array(chunks.length);
     for (let i = 0; i < chunks.length; i += 4) {
       const batch = chunks.slice(i, i + 4);
       const results = await Promise.all(batch.map(async (ch) => {
         if (!ch.trim()) return ch;
-        const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}&dt=t`;
-        const res = await fetchWithTimeout(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=utf-8' },
-          body: `q=${encodeURIComponent(ch)}`
-        }, 8000);
+        const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}&dt=t&q=${encodeURIComponent(ch)}`;
+        const res = await fetchWithTimeout(url, { method: 'GET' }, 8000);
         if (!res.ok) return ch;
         const data = await res.json();
         if (Array.isArray(data) && Array.isArray(data[0])) {

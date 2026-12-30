@@ -20,7 +20,8 @@
 
 const CONFIG = {
   APPS_SCRIPT_TRANSLATE_SECRET: 'PASTE_YOUR_TRANSLATE_SECRET_HERE',
-  CHUNK_CHAR_LIMIT: 4000
+  CHUNK_CHAR_LIMIT: 4000,
+  MYMEMORY_EMAIL: 'publicspark.in@gmail.com'
 };
 
 function getConfiguredSecret_() {
@@ -96,9 +97,11 @@ function translateChunkFallback_(chunk, srcLang, tgtLang) {
   const subChunks = splitForGas_(chunk, 450);
   const out = subChunks.map(function (part) {
     if (!part || !part.trim()) return part;
+    const emailParam = CONFIG.MYMEMORY_EMAIL ? '&de=' + encodeURIComponent(CONFIG.MYMEMORY_EMAIL) : '';
     const url = 'https://api.mymemory.translated.net/get?q=' +
       encodeURIComponent(part.trim()) +
-      '&langpair=' + encodeURIComponent(sl + '|' + tgtLang);
+      '&langpair=' + encodeURIComponent(sl + '|' + tgtLang) +
+      emailParam;
     const res = UrlFetchApp.fetch(url, {
       method: 'get',
       muteHttpExceptions: true
