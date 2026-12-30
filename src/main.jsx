@@ -22,8 +22,9 @@ class ErrorBoundary extends Component {
       msg.includes('ChunkLoadError');
     if (isChunkErr) {
       try {
-        if (!sessionStorage.getItem('ps_boundary_chunk_reload')) {
-          sessionStorage.setItem('ps_boundary_chunk_reload', '1');
+        const lastTs = Number(sessionStorage.getItem('ps_boundary_chunk_reload') || 0);
+        if (!lastTs || (Date.now() - lastTs) >= 15000) {
+          sessionStorage.setItem('ps_boundary_chunk_reload', String(Date.now()));
           window.location.reload();
         }
       } catch (_e) {}

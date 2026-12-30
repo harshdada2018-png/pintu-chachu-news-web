@@ -36,12 +36,13 @@ function lazyWithRetry(importer, chunkKey) {
       }
     }
     if (isChunkLoadError(lastError)) {
-      let alreadyReloaded = false;
+      let recentlyReloaded = false;
       try {
-        alreadyReloaded = sessionStorage.getItem(reloadFlag) === '1';
-        if (!alreadyReloaded) sessionStorage.setItem(reloadFlag, '1');
+        const lastTs = Number(sessionStorage.getItem(reloadFlag) || 0);
+        recentlyReloaded = lastTs > 0 && (Date.now() - lastTs) < 15000;
+        if (!recentlyReloaded) sessionStorage.setItem(reloadFlag, String(Date.now()));
       } catch (_e) {}
-      if (!alreadyReloaded && typeof window !== 'undefined') {
+      if (!recentlyReloaded && typeof window !== 'undefined') {
         window.location.reload();
         return new Promise(() => {});
       }
@@ -50,7 +51,7 @@ function lazyWithRetry(importer, chunkKey) {
   });
 }
 
-const ArticleReader = lazyWithRetry(() => import('./components/public/ArticleReader'), 'article-reader');
+import ArticleReader from './components/public/ArticleReader';
 const ReporterWorkspace = lazyWithRetry(() => import('./components/reporter/ReporterWorkspace'), 'reporter-workspace');
 const EditorWorkspace = lazyWithRetry(() => import('./components/editor/EditorWorkspace'), 'editor-workspace');
 const AdminWorkspace = lazyWithRetry(() => import('./components/admin/AdminWorkspace'), 'admin-workspace');
