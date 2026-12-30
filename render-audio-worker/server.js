@@ -120,20 +120,32 @@ function extractPcmInfo(rawBuffer, mimeType = '') {
   return null;
 }
 
+function getGeminiTtsApiKeys() {
+  const poolRaw = String(process.env.GEMINI_TTS_API_KEYS || '').trim();
+  const single = String(process.env.GEMINI_TTS_API_KEY || process.env.GEMINI_API_KEY || '').trim();
+  const keys = poolRaw
+    ? poolRaw.split(/[\s,;]+/).map((k) => k.trim()).filter(Boolean)
+    : [];
+  if (single && !keys.includes(single)) keys.unshift(single);
+  return keys;
+}
+
 async function fetchGeminiMultiChunkAudio(chunks) {
   if (chunks.length === 1) {
     return fetchGeminiRawAudio(chunks[0]);
   }
-  const results = await Promise.all(
-    chunks.map(async (chunkText, idx) => {
-      if (idx > 0) await new Promise((r) => setTimeout(r, idx * 900));
-      try {
-        return await fetchGeminiRawAudio(chunkText);
-      } catch (err) {
-        return { error: err };
-      }
-    })
-  );
+  // Sequential 1-by-1 with 1.2s gap prevents concurrent Free-Tier 429 rate-limit bursts
+  const results = [];
+  for (let idx = 0; idx < chunks.length; idx++) {
+    if (idx > 0) await new Promise((r) => setTimeout(r, 1200));
+    try {
+      results.push(await fetchGeminiRawAudio(chunks[idx]));
+    } catch (err) {
+      results.push({ error: err });
+      if (idx === 0) throw err;
+      break;
+    }
+  }
 
   if (!results[0] || results[0].error) {
     throw results[0]?.error || new Error('Gemini TTS failed.');
@@ -160,48 +172,50 @@ async function fetchGeminiMultiChunkAudio(chunks) {
 }
 
 async function fetchGeminiRawAudio(cleanText) {
-  const apiKey = process.env.GEMINI_TTS_API_KEY || process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    throw new Error('GEMINI_TTS_API_KEY / GEMINI_API_KEY is missing.');
+  const apiKeys = getGeminiTtsApiKeys();
+  if (apiKeys.length === 0) {
+    throw new Error('GEMINI_TTS_API_KEY / GEMINI_TTS_API_KEYS is missing.');
   }
 
   let lastErr = null;
   let quotaErr = null;
-  for (const model of TTS_MODELS) {
-    try {
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(90000),
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: cleanText }] }],
-          generationConfig: { responseModalities: ['AUDIO'] }
-        })
-      });
-      if (res.status === 429) {
-        quotaErr = new Error(`${model} HTTP 429 quota/rate limit`);
-        lastErr = quotaErr;
-        continue;
+  for (const apiKey of apiKeys) {
+    for (const model of TTS_MODELS) {
+      try {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(90000),
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: cleanText }] }],
+            generationConfig: { responseModalities: ['AUDIO'] }
+          })
+        });
+        if (res.status === 429) {
+          quotaErr = new Error(`${model} HTTP 429 quota/rate limit`);
+          lastErr = quotaErr;
+          continue;
+        }
+        if (!res.ok) {
+          const msg = await res.text().catch(() => '');
+          throw new Error(`${model} HTTP ${res.status}: ${msg.slice(0, 140)}`);
+        }
+        const json = await res.json();
+        const part = json?.candidates?.[0]?.content?.parts?.[0];
+        if (part?.inlineData?.data) {
+          return {
+            rawBuffer: Buffer.from(part.inlineData.data, 'base64'),
+            mimeType: String(part.inlineData.mimeType || 'audio/l16;rate=24000'),
+            model
+          };
+        }
+      } catch (err) {
+        if (String(err?.message || '').includes('429')) quotaErr = err;
+        lastErr = err;
       }
-      if (!res.ok) {
-        const msg = await res.text().catch(() => '');
-        throw new Error(`${model} HTTP ${res.status}: ${msg.slice(0, 140)}`);
-      }
-      const json = await res.json();
-      const part = json?.candidates?.[0]?.content?.parts?.[0];
-      if (part?.inlineData?.data) {
-        return {
-          rawBuffer: Buffer.from(part.inlineData.data, 'base64'),
-          mimeType: String(part.inlineData.mimeType || 'audio/l16;rate=24000'),
-          model
-        };
-      }
-    } catch (err) {
-      if (String(err?.message || '').includes('429')) quotaErr = err;
-      lastErr = err;
     }
   }
-  throw quotaErr || lastErr || new Error('All Gemini TTS models failed.');
+  throw quotaErr || lastErr || new Error('All Gemini TTS models/keys failed.');
 }
 
 function detectInputFormatArgs(rawBuffer, mimeType = '') {

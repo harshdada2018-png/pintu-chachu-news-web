@@ -930,8 +930,9 @@ function pcmBase64ToWavBytes(base64Data, mimeType = '') {
   return { bytes: wav, mime: 'audio/wav', pcm: extracted.pcm, sampleRate: extracted.sampleRate };
 }
 
-async function callGeminiTtsEdge(text, apiKey) {
-  if (!apiKey) throw new Error('GEMINI_TTS_API_KEY missing');
+async function callGeminiTtsEdge(text, apiKeyOrPool) {
+  const keys = String(apiKeyOrPool || '').split(/[\s,;]+/).map(k => k.trim()).filter(Boolean);
+  if (keys.length === 0) throw new Error('GEMINI_TTS_API_KEY missing');
   const cleanText = String(text || '')
     .replace(/!\[.*?\]\(.*?\)/g, '')
     .replace(/\[(.*?)\]\(.*?\)/g, '$1')
@@ -945,41 +946,43 @@ async function callGeminiTtsEdge(text, apiKey) {
 
   const models = ['gemini-3.8-flash-lite-tts', 'gemini-2.5-flash-preview-tts', 'gemini-3.8-flash-tts'];
   let lastErr = null;
-  for (const model of models) {
-    try {
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(30000),
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: cleanText }] }],
-          generationConfig: { responseModalities: ['AUDIO'] }
-        })
-      });
-      if (res.status === 429) {
-        const err429 = new Error('Gemini TTS 429 quota/rate limit');
-        err429.isQuota = true;
-        throw err429;
+  for (const apiKey of keys) {
+    for (const model of models) {
+      try {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(30000),
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: cleanText }] }],
+            generationConfig: { responseModalities: ['AUDIO'] }
+          })
+        });
+        if (res.status === 429) {
+          const err429 = new Error('Gemini TTS 429 quota/rate limit');
+          err429.isQuota = true;
+          throw err429;
+        }
+        if (!res.ok) throw new Error(`${model} HTTP ${res.status}`);
+        const json = await res.json();
+        const part = json?.candidates?.[0]?.content?.parts?.[0];
+        if (part?.inlineData?.data) {
+          const { bytes, mime, pcm, sampleRate } = pcmBase64ToWavBytes(part.inlineData.data, part.inlineData.mimeType || '');
+          const wavBase64 = bytesToBase64(bytes);
+          return {
+            wavBase64,
+            mime,
+            sizeBytes: bytes.length,
+            dataUrl: `data:${mime};base64,${wavBase64}`,
+            model,
+            pcm,
+            sampleRate
+          };
+        }
+      } catch (e) {
+        lastErr = e;
+        if (String(e.message || '').includes('429')) break;
       }
-      if (!res.ok) throw new Error(`${model} HTTP ${res.status}`);
-      const json = await res.json();
-      const part = json?.candidates?.[0]?.content?.parts?.[0];
-      if (part?.inlineData?.data) {
-        const { bytes, mime, pcm, sampleRate } = pcmBase64ToWavBytes(part.inlineData.data, part.inlineData.mimeType || '');
-        const wavBase64 = bytesToBase64(bytes);
-        return {
-          wavBase64,
-          mime,
-          sizeBytes: bytes.length,
-          dataUrl: `data:${mime};base64,${wavBase64}`,
-          model,
-          pcm,
-          sampleRate
-        };
-      }
-    } catch (e) {
-      lastErr = e;
-      if (String(e.message || '').includes('429')) break;
     }
   }
   throw lastErr || new Error('All Gemini TTS models failed');
@@ -1224,7 +1227,7 @@ async function synthesizeAndCacheAudioEdge({ env, articleId, lang, clipType = 'f
     }
 
     if (!audioPayload) {
-      const ttsKey = env.GEMINI_TTS_API_KEY || env.GEMINI_API_KEY;
+      const ttsKey = env.GEMINI_TTS_API_KEYS || env.GEMINI_TTS_API_KEY || env.GEMINI_API_KEY;
       if (!ttsKey) {
         const e = new Error('GEMINI_TTS_API_KEY not configured');
         e.isQuota = true;

@@ -104,10 +104,11 @@ function sanitizeClientSpeechText(rawText) {
     .trim();
 }
 
-function splitClientSpeechChunks(rawText, chunkChars = 3500, maxChunks = 4) {
+function splitClientSpeechChunks(rawText, firstChunkChars = 1800, nextChunkChars = 3600, maxChunks = 4) {
   let remaining = sanitizeClientSpeechText(rawText);
   const chunks = [];
   while (remaining.length > 0 && chunks.length < maxChunks) {
+    const chunkChars = chunks.length === 0 ? firstChunkChars : nextChunkChars;
     if (remaining.length <= chunkChars) {
       chunks.push(remaining);
       break;
@@ -182,7 +183,7 @@ export async function playTwoStageAudio({
   const hlText = Array.isArray(highlights) ? highlights.filter(Boolean).join('. ') : '';
   const combinedSpeech = sanitizeClientSpeechText([title, hlText, body].filter(Boolean).join('. ').trim());
   const isLongArticle = combinedSpeech.length > 4500;
-  const speechChunks = isLongArticle ? splitClientSpeechChunks(combinedSpeech, 3500, 4) : [];
+  const speechChunks = isLongArticle ? splitClientSpeechChunks(combinedSpeech, 1800, 3600, 4) : [];
 
   // Synchronously create blessed Audio element inside user click gesture
   const audio = new Audio();

@@ -178,36 +178,9 @@ function splitByCharLimit(text, maxChars = 2800) {
 }
 
 async function translateViaBrowserGtx(text, targetLang, sourceLang = 'auto') {
-  const clean = String(text || '').trim();
-  if (!clean) return '';
-  const tl = normalizeTargetLangCode(targetLang);
-  const sl = sourceLang && sourceLang !== 'auto' ? normalizeTargetLangCode(sourceLang) : 'auto';
-  if (sl === tl) return clean;
-  try {
-    const chunks = splitByCharLimit(clean, 1400);
-    const out = new Array(chunks.length);
-    for (let i = 0; i < chunks.length; i += 4) {
-      const batch = chunks.slice(i, i + 4);
-      const results = await Promise.all(batch.map(async (ch) => {
-        if (!ch.trim()) return ch;
-        const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}&dt=t&q=${encodeURIComponent(ch)}`;
-        const res = await fetchWithTimeout(url, { method: 'GET' }, 8000);
-        if (!res.ok) return ch;
-        const data = await res.json();
-        if (Array.isArray(data) && Array.isArray(data[0])) {
-          return data[0].map(seg => (Array.isArray(seg) ? seg[0] : '')).join('') || ch;
-        }
-        return ch;
-      }));
-      for (let j = 0; j < results.length; j++) {
-        out[i + j] = results[j];
-      }
-    }
-    const joined = out.join('').trim();
-    return joined || clean;
-  } catch {
-    return clean;
-  }
+  // Browser-direct translate.googleapis.com triggers 302 CAPTCHA/CORS errors in modern browsers;
+  // rely on server-side Apps Script + D1 cache cleanly with zero console noise.
+  return String(text || '').trim();
 }
 
 /**

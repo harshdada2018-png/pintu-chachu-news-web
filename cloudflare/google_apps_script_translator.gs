@@ -93,28 +93,40 @@ function translateChunkFallback_(chunk, srcLang, tgtLang) {
   const sl = srcLang || (/[\u0900-\u097F]/.test(chunk) ? 'hi' : 'en');
   if (sl.toLowerCase() === tgtLang.toLowerCase()) return chunk;
 
-  // MyMemory GET API caps each query at 500 chars; split safely into <= 450-char sub-chunks.
-  const subChunks = splitForGas_(chunk, 450);
+  // MyMemory GET API caps each query at 500 chars and Hindi UTF-8 expands ~9x when URL-encoded;
+  // keep sub-chunks <= 280 chars so the GET URL never hits server length limits.
+  const subChunks = splitForGas_(chunk, 280);
   const out = subChunks.map(function (part) {
     if (!part || !part.trim()) return part;
+    Utilities.sleep(250);
     const emailParam = CONFIG.MYMEMORY_EMAIL ? '&de=' + encodeURIComponent(CONFIG.MYMEMORY_EMAIL) : '';
     const url = 'https://api.mymemory.translated.net/get?q=' +
       encodeURIComponent(part.trim()) +
       '&langpair=' + encodeURIComponent(sl + '|' + tgtLang) +
       emailParam;
-    const res = UrlFetchApp.fetch(url, {
-      method: 'get',
-      muteHttpExceptions: true
-    });
-    if (res.getResponseCode() !== 200) {
-      throw new Error('MyMemory HTTP ' + res.getResponseCode());
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const res = UrlFetchApp.fetch(url, {
+          method: 'get',
+          muteHttpExceptions: true
+        });
+        const code = res.getResponseCode();
+        if (code === 429 && attempt === 0) {
+          Utilities.sleep(1200);
+          continue;
+        }
+        if (code !== 200) return part;
+        const data = JSON.parse(res.getContentText());
+        const translated = data && data.responseData && data.responseData.translatedText;
+        if (translated && String(translated).indexOf('MYMEMORY WARNING') === -1) {
+          return translated;
+        }
+        return part;
+      } catch (_e) {
+        if (attempt === 0) Utilities.sleep(800);
+      }
     }
-    const data = JSON.parse(res.getContentText());
-    const translated = data && data.responseData && data.responseData.translatedText;
-    if (translated && String(translated).indexOf('MYMEMORY WARNING') === -1) {
-      return translated;
-    }
-    throw new Error('MyMemory returned empty or quota warning');
+    return part;
   });
   return out.join(' ');
 }
