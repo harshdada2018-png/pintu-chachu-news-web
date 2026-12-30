@@ -92,8 +92,65 @@ export function seekTwoStageAudio(seconds) {
   }
 }
 
+function sanitizeClientSpeechText(rawText) {
+  return String(rawText || '')
+    .replace(/!\[.*?\]\(.*?\)/g, '')
+    .replace(/\[(.*?)\]\(.*?\)/g, '$1')
+    .replace(/https?:\/\/\S+/g, '')
+    .replace(/Full investigative briefing[^\n.]*/gi, '')
+    .replace(/\+{2,3}/g, '')
+    .replace(/[#*`_~]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function splitClientSpeechChunks(rawText, chunkChars = 3500, maxChunks = 4) {
+  let remaining = sanitizeClientSpeechText(rawText);
+  const chunks = [];
+  while (remaining.length > 0 && chunks.length < maxChunks) {
+    if (remaining.length <= chunkChars) {
+      chunks.push(remaining);
+      break;
+    }
+    const slice = remaining.slice(0, chunkChars);
+    const boundary = Math.max(
+      slice.lastIndexOf('।'),
+      slice.lastIndexOf('. '),
+      slice.lastIndexOf('? '),
+      slice.lastIndexOf('! '),
+      slice.lastIndexOf('\n')
+    );
+    const spaceIdx = slice.lastIndexOf(' ');
+    const splitAt = boundary > Math.floor(chunkChars * 0.6)
+      ? boundary + 1
+      : (spaceIdx > Math.floor(chunkChars * 0.75) ? spaceIdx + 1 : chunkChars);
+    const piece = slice.slice(0, splitAt).trim();
+    if (!piece) break;
+    chunks.push(piece);
+    remaining = remaining.slice(piece.length).trim();
+  }
+  return chunks;
+}
+
+function fetchTtsClip(payload, timeoutMs = 90000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  return fetch('/api/tts/generate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    signal: controller.signal,
+    body: JSON.stringify(payload)
+  })
+    .then(r => r.json())
+    .catch(() => null)
+    .finally(() => clearTimeout(timer));
+}
+
 /**
- * Start 1-Call Audio Playback with 1.80s Broadcast Intro Bell
+ * Start Audio Playback with 1.80s Broadcast Intro Bell.
+ * - Normal articles (<= 4500 chars): single-call full_story synthesis + cache.
+ * - Long articles (> 4500 chars): uses cached full_story if ready, else streams
+ *   3500-char AI chunks sequentially (play part_0 while generating part_1, etc.).
  */
 export async function playTwoStageAudio({
   articleId,
@@ -122,6 +179,10 @@ export async function playTwoStageAudio({
   }
 
   const fullStoryKey = `${articleId || 'general'}_${baseLang}_full_story`;
+  const hlText = Array.isArray(highlights) ? highlights.filter(Boolean).join('. ') : '';
+  const combinedSpeech = sanitizeClientSpeechText([title, hlText, body].filter(Boolean).join('. ').trim());
+  const isLongArticle = combinedSpeech.length > 4500;
+  const speechChunks = isLongArticle ? splitClientSpeechChunks(combinedSpeech, 3500, 4) : [];
 
   // Synchronously create blessed Audio element inside user click gesture
   const audio = new Audio();
@@ -129,46 +190,51 @@ export async function playTwoStageAudio({
 
   if (onStart) onStart();
 
-  // Launch single combined Gemini TTS request (or 0ms session hit) immediately in parallel with bell chime
+  let chunkMode = false;
+  let currentChunkIdx = 0;
+  let nextChunkPromise = null;
+
+  const fetchChunkAudio = (idx) => {
+    if (idx < 0 || idx >= speechChunks.length) return Promise.resolve(null);
+    const partKey = `${articleId || 'general'}_${baseLang}_part_${idx}`;
+    const cachedPartUrl = readSessionAudioUrl(partKey);
+    if (cachedPartUrl) {
+      return Promise.resolve({ audio_url: cachedPartUrl, status: 'done', isCached: true });
+    }
+    return fetchTtsClip({
+      article_id: articleId,
+      lang: baseLang,
+      clip_type: `part_${idx}`,
+      text: speechChunks[idx]
+    }, 90000);
+  };
+
   const cachedUrl = readSessionAudioUrl(fullStoryKey);
   const fullStoryPromise = cachedUrl
     ? Promise.resolve({ audio_url: cachedUrl, status: 'done', isCached: true })
-    : (() => {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 100000);
-        return fetch('/api/tts/generate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          signal: controller.signal,
-          body: JSON.stringify({
+    : (isLongArticle
+        ? fetchTtsClip({
+            article_id: articleId,
+            lang: baseLang,
+            clip_type: 'full_story',
+            prefer_cached_only: true
+          }, 15000).then((checkRes) => {
+            if (checkRes && checkRes.audio_url) return checkRes;
+            chunkMode = true;
+            return fetchChunkAudio(0);
+          })
+        : fetchTtsClip({
             article_id: articleId,
             lang: baseLang,
             clip_type: 'full_story',
             title,
             highlights,
             body
-          })
-        })
-          .then(r => r.json())
-          .catch(() => null)
-          .finally(() => clearTimeout(timer));
-      })();
+          }, 100000));
 
   let fullStoryStarted = false;
 
-  async function playFullStory() {
-    if (fullStoryStarted || sessionId !== activeSessionId || !activeAudio) return;
-    fullStoryStarted = true;
-
-    currentClipType = 'full_story';
-    if (onClipChange) onClipChange('full_story');
-    if (onClipLoading) onClipLoading(true);
-
-    let data = null;
-    try {
-      data = await fullStoryPromise;
-    } catch (_e) {}
-
+  async function playResolvedAudio(data, cacheKeyForChunk, prefetchIdx = -1) {
     if (sessionId !== activeSessionId || !activeAudio) {
       if (onClipLoading) onClipLoading(false);
       return;
@@ -186,9 +252,15 @@ export async function playTwoStageAudio({
       return;
     }
 
-    saveSessionAudioUrl(fullStoryKey, data.audio_url);
+    saveSessionAudioUrl(cacheKeyForChunk, data.audio_url);
     activeAudio.src = data.audio_url;
     activeAudio.playbackRate = activeRate;
+
+    if (prefetchIdx >= 0 && prefetchIdx < speechChunks.length) {
+      nextChunkPromise = fetchChunkAudio(prefetchIdx);
+    } else {
+      nextChunkPromise = null;
+    }
 
     if (isPausedByUser) {
       if (onClipLoading) onClipLoading(false);
@@ -210,13 +282,34 @@ export async function playTwoStageAudio({
         }
       }
       console.error('[TTS Full Story Playback Error]', playErr?.message || playErr);
-      sessionAudioUrlCache.delete(fullStoryKey);
+      sessionAudioUrlCache.delete(cacheKeyForChunk);
       if (onClipLoading) onClipLoading(false);
       if (onFallbackToBrowser) {
         onFallbackToBrowser('full_story');
       } else if (onEnd) {
         onEnd();
       }
+    }
+  }
+
+  async function playFullStory() {
+    if (fullStoryStarted || sessionId !== activeSessionId || !activeAudio) return;
+    fullStoryStarted = true;
+
+    currentClipType = 'full_story';
+    if (onClipChange) onClipChange('full_story');
+    if (onClipLoading) onClipLoading(true);
+
+    let data = null;
+    try {
+      data = await fullStoryPromise;
+    } catch (_e) {}
+
+    if (chunkMode) {
+      currentChunkIdx = 0;
+      await playResolvedAudio(data, `${articleId || 'general'}_${baseLang}_part_0`, 1);
+    } else {
+      await playResolvedAudio(data, fullStoryKey, -1);
     }
   }
 
@@ -234,13 +327,30 @@ export async function playTwoStageAudio({
     if (onTimeUpdate) onTimeUpdate(cur, dur, currentClipType);
   };
 
-  audio.onended = () => {
+  audio.onended = async () => {
     if (sessionId !== activeSessionId) return;
     if (currentClipType === 'chime') {
       playFullStory();
       return;
     }
     if (currentClipType === 'full_story') {
+      if (chunkMode && currentChunkIdx + 1 < speechChunks.length) {
+        currentChunkIdx++;
+        if (onClipLoading) onClipLoading(true);
+        let nextData = null;
+        try {
+          nextData = nextChunkPromise ? await nextChunkPromise : await fetchChunkAudio(currentChunkIdx);
+        } catch (_e) {}
+        if (sessionId !== activeSessionId || !activeAudio) return;
+        if (nextData && nextData.audio_url) {
+          await playResolvedAudio(
+            nextData,
+            `${articleId || 'general'}_${baseLang}_part_${currentChunkIdx}`,
+            currentChunkIdx + 1
+          );
+          return;
+        }
+      }
       stopTwoStageAudio();
       if (onEnd) onEnd();
     }
@@ -252,7 +362,7 @@ export async function playTwoStageAudio({
       playFullStory();
       return;
     }
-    sessionAudioUrlCache.delete(fullStoryKey);
+    sessionAudioUrlCache.delete(chunkMode ? `${articleId || 'general'}_${baseLang}_part_${currentChunkIdx}` : fullStoryKey);
     if (onClipLoading) onClipLoading(false);
     if (onFallbackToBrowser) {
       onFallbackToBrowser('full_story');

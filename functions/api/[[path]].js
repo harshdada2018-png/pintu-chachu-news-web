@@ -1212,7 +1212,7 @@ async function synthesizeAndCacheAudioEdge({ env, articleId, lang, clipType = 'f
     const renderConfigured = Boolean(env?.RENDER_AUDIO_URL && env?.RENDER_AUDIO_SECRET);
     let audioPayload = null;
 
-    if (renderConfigured && callbackOrigin && speechText.length > 2200) {
+    if (renderConfigured && callbackOrigin && speechText.length > 4500) {
       const renderBase = String(env.RENDER_AUDIO_URL || '').trim().replace(/\/+$/, '');
       const renderSecret = String(env.RENDER_AUDIO_SECRET || '').trim();
       const asyncRes = await fetch(`${renderBase}/compress-tts-async`, {
@@ -3623,7 +3623,7 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
 
     if (request.method === 'POST' && (path === '/api/tts/generate' || path === '/api/tts')) {
       const clientIp = (request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For') || 'unknown').split(',')[0].trim();
-      const rl = await checkEdgeRateLimit(db, `tts:${clientIp}`, 6, 60000);
+      const rl = await checkEdgeRateLimit(db, `tts:${clientIp}`, 12, 60000);
       if (!rl.allowed) {
         return jsonResponse(
           { status: 'rate_limited', error: 'Too many audio requests. Please wait a minute.' },
@@ -3638,8 +3638,34 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
       }
 
       const rawArticleId = String(body.article_id || body.articleId || 'general').replace(/[^a-zA-Z0-9-_]/g, '_');
-      const rawClip = body.clip_type || body.clipType || 'full_story';
-      const clipType = rawClip === 'clip_2_body' ? 'clip_2_body' : (rawClip === 'clip_1_intro' ? 'clip_1_intro' : 'full_story');
+      const rawClip = String(body.clip_type || body.clipType || 'full_story');
+      const clipType = /^part_[0-3]$/.test(rawClip)
+        ? rawClip
+        : (rawClip === 'clip_2_body' ? 'clip_2_body' : (rawClip === 'clip_1_intro' ? 'clip_1_intro' : 'full_story'));
+
+      if (body.prefer_cached_only) {
+        const cacheKey = `${rawArticleId}_${targetLang}_${clipType}`;
+        const { audioDb, shard } = getAudioDb(env, targetLang);
+        await ensureAudioCacheTable(audioDb);
+        const cached = await audioDb.prepare('SELECT size_bytes, mime_type, created_at FROM audio_cache WHERE cache_key = ?').bind(cacheKey).first().catch(() => null);
+        if (cached && cached.created_at) {
+          const cachedUrl = `/api/tts/audio/${encodeURIComponent(cacheKey)}?v=${encodeURIComponent(cached.created_at)}`;
+          return jsonResponse({
+            article_id: rawArticleId,
+            lang: targetLang,
+            clip_type: clipType,
+            audio_url: cachedUrl,
+            audioUrl: cachedUrl,
+            size_bytes: cached.size_bytes || 0,
+            mime_type: cached.mime_type || 'audio/mpeg',
+            shard,
+            status: 'done',
+            isCached: true,
+            dbSaved: true
+          });
+        }
+        return jsonResponse({ status: 'needs_chunks', cached: false });
+      }
 
       let speechText = String(body.text || '').trim();
       if (!speechText) {
@@ -3667,7 +3693,8 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
         if (ttsErr?.isPending) {
           return jsonResponse({
             status: 'pending',
-            error: ttsErr.message || 'Audio compression pending'
+            asyncPending: true,
+            message: ttsErr.message || 'Audio compression pending'
           }, 202);
         }
         return jsonResponse({
