@@ -1212,31 +1212,6 @@ async function synthesizeAndCacheAudioEdge({ env, articleId, lang, clipType = 'f
     const renderConfigured = Boolean(env?.RENDER_AUDIO_URL && env?.RENDER_AUDIO_SECRET);
     let audioPayload = null;
 
-    if (renderConfigured && callbackOrigin && speechText.length > 4500) {
-      const renderBase = String(env.RENDER_AUDIO_URL || '').trim().replace(/\/+$/, '');
-      const renderSecret = String(env.RENDER_AUDIO_SECRET || '').trim();
-      const asyncRes = await fetch(`${renderBase}/compress-tts-async`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-render-secret': renderSecret },
-        signal: AbortSignal.timeout(15000),
-        body: JSON.stringify({
-          text: speechChunks.join('\n'),
-          bitrateKbps: 24,
-          format: 'mp3',
-          articleId: rawArticleId,
-          lang: targetLang,
-          clipType,
-          textHash,
-          callbackUrl: `${callbackOrigin}/api/tts/render-callback`
-        })
-      }).catch(() => null);
-      if (asyncRes && asyncRes.ok) {
-        const pendingErr = new Error('Long audio synthesis started in background; audio will be cached shortly.');
-        pendingErr.isPending = true;
-        throw pendingErr;
-      }
-    }
-
     if (renderConfigured) {
       try {
         audioPayload = await callRenderAudioWorker(speechChunks.join('\n'), env, 24, 95000);

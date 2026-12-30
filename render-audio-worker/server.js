@@ -130,14 +130,6 @@ async function fetchGeminiMultiChunkAudio(chunks) {
       try {
         return await fetchGeminiRawAudio(chunkText);
       } catch (err) {
-        if (String(err?.message || '').includes('429')) {
-          await new Promise((r) => setTimeout(r, 2000));
-          try {
-            return await fetchGeminiRawAudio(chunkText);
-          } catch (retryErr) {
-            return { error: retryErr };
-          }
-        }
         return { error: err };
       }
     })

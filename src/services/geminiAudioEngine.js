@@ -241,6 +241,7 @@ export async function playTwoStageAudio({
     }
 
     if (!data || !data.audio_url || data.fallback === 'browser' || data.status === 'quota_exhausted') {
+      nextChunkPromise = null;
       console.warn('[Gemini TTS] Audio unavailable or quota exhausted. Switching smoothly to browser voice...');
       if (onClipLoading) onClipLoading(false);
       if (isPausedByUser) return;
