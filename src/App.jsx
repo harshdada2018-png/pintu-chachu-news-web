@@ -871,7 +871,9 @@ export default function App() {
 
       setIsTranslating(true);
       try {
-        const translatedHeadlines = await translateHeadlinesOnly(baseArticles, currentLanguage);
+        const translatedHeadlines = await translateHeadlinesOnly(baseArticles, currentLanguage, (partial) => {
+          if (isSubscribed) setPublishedArticles(partial);
+        });
         if (isSubscribed) {
           setPublishedArticles(translatedHeadlines);
         }

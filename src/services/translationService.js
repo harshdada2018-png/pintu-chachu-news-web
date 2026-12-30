@@ -495,7 +495,7 @@ export async function translateArticle(article, targetLang, options = { includeC
  * ultra-fast, quota-protected batch call or pre-translated disk cache.
  * Eliminates naive 51-request client loops and protects Cloudflare Worker limits.
  */
-export async function translateHeadlinesOnly(articles, targetLang) {
+export async function translateHeadlinesOnly(articles, targetLang, onPartialUpdate = null) {
   if (!Array.isArray(articles) || articles.length === 0) {
     return articles;
   }
@@ -504,9 +504,9 @@ export async function translateHeadlinesOnly(articles, targetLang) {
   const sourceLang = (articles[0]?.originalLanguage || 'hi').toLowerCase();
   if (normalizedTarget.toLowerCase() === sourceLang) return articles;
 
-  // 1. Single Fast Request: Retrieve pre-translated articles from backend cache (0ms, 0 AI calls)
+  // 1. Single Fast Request: Retrieve pre-translated summary headlines from backend cache
   try {
-    const res = await fetch(`/api/articles?lang=${encodeURIComponent(normalizedTarget)}`);
+    const res = await fetch(`/api/articles?lang=${encodeURIComponent(normalizedTarget)}&summary=1`);
     if (res.ok) {
       const backendArticles = await res.json();
       if (Array.isArray(backendArticles) && backendArticles.length > 0) {
@@ -524,49 +524,58 @@ export async function translateHeadlinesOnly(articles, targetLang) {
           return art;
         });
 
-        // 2. Identify top visible stories (max 10) that still need translation
-        const uncachedVisible = merged.slice(0, 10).filter(art => {
+        if (typeof onPartialUpdate === 'function') {
+          onPartialUpdate(merged);
+        }
+
+        // 2. Identify top visible stories (max 12) that still need translation
+        const uncachedVisible = merged.slice(0, 12).filter(art => {
           const preTrans = backendMap.get(String(art.id));
-          // If title didn't change and originalLanguage doesn't match target, it needs translation
-          return (!preTrans || preTrans.title === art.title) && (art.originalLanguage || 'hi').toLowerCase() !== normalizedTarget;
+          return (!preTrans || preTrans.title === art.title) && (art.originalLanguage || 'hi').toLowerCase() !== normalizedTarget.toLowerCase();
         });
 
-        // 3. If uncached visible stories exist, translate them in 1 single batch call
+        // 3. Translate uncached visible stories in fast batches of 5 (avoids 22s Apps Script timeout)
         if (uncachedVisible.length > 0) {
           const origTitles = new Map(uncachedVisible.map(u => [String(u.id), u.title]));
-          try {
-            const batchRes = await fetch('/api/translate/batch', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                items: uncachedVisible.map(a => ({ id: a.id, title: a.title, summary: a.summary || '' })),
-                targetLang: normalizedTarget,
-                source_lang: sourceLang
-              })
-            });
-            if (batchRes.ok) {
-              const batchData = await batchRes.json();
-              if (batchData && Array.isArray(batchData.items)) {
-                const batchMap = new Map(batchData.items.map(it => [String(it.id), it]));
-                merged = merged.map(art => {
-                  const bItem = batchMap.get(String(art.id));
-                  if (bItem && bItem.title) {
-                    return {
-                      ...art,
-                      title: bItem.title,
-                      summary: bItem.summary || art.summary
-                    };
+          for (let i = 0; i < uncachedVisible.length; i += 5) {
+            const batchSlice = uncachedVisible.slice(i, i + 5);
+            try {
+              const batchRes = await fetch('/api/translate/batch', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  items: batchSlice.map(a => ({ id: a.id, title: a.title, summary: a.summary || '' })),
+                  targetLang: normalizedTarget,
+                  source_lang: sourceLang
+                })
+              });
+              if (batchRes.ok) {
+                const batchData = await batchRes.json();
+                if (batchData && Array.isArray(batchData.items)) {
+                  const batchMap = new Map(batchData.items.map(it => [String(it.id), it]));
+                  merged = merged.map(art => {
+                    const bItem = batchMap.get(String(art.id));
+                    if (bItem && bItem.title) {
+                      return {
+                        ...art,
+                        title: bItem.title,
+                        summary: bItem.summary || art.summary
+                      };
+                    }
+                    return art;
+                  });
+                  if (typeof onPartialUpdate === 'function') {
+                    onPartialUpdate(merged);
                   }
-                  return art;
-                });
+                }
               }
+            } catch (batchErr) {
+              console.warn('[Batch Translation Request Error]:', batchErr.message);
             }
-          } catch (batchErr) {
-            console.warn('[Batch Translation Request Error]:', batchErr.message);
           }
 
           // 4. Browser GTX fallback for any visible headlines still untranslated
-          const stillUntranslated = merged.slice(0, 10).filter(art => {
+          const stillUntranslated = merged.slice(0, 12).filter(art => {
             const orig = origTitles.get(String(art.id));
             return orig && art.title === orig && (art.originalLanguage || 'hi').toLowerCase() !== normalizedTarget.toLowerCase();
           });
