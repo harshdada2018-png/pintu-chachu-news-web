@@ -89,6 +89,8 @@ export default function ArticleAudioGeneratorPanel({
       const data = await fetchArticleAudioStatus(articleId);
       if (data && data.success) {
         setStatusData(data);
+        const bgErr = (!data.hi?.cached && data.hi?.error) || (!data.en?.cached && data.en?.error);
+        if (bgErr) setPipelineError(bgErr);
       }
     } finally {
       setIsLoadingStatus(false);

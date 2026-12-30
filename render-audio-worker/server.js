@@ -126,12 +126,12 @@ async function fetchGeminiMultiChunkAudio(chunks) {
   }
   const results = await Promise.all(
     chunks.map(async (chunkText, idx) => {
-      if (idx > 0) await new Promise((r) => setTimeout(r, idx * 350));
+      if (idx > 0) await new Promise((r) => setTimeout(r, idx * 900));
       try {
         return await fetchGeminiRawAudio(chunkText);
       } catch (err) {
         if (String(err?.message || '').includes('429')) {
-          await new Promise((r) => setTimeout(r, 1500));
+          await new Promise((r) => setTimeout(r, 2000));
           try {
             return await fetchGeminiRawAudio(chunkText);
           } catch (retryErr) {
@@ -180,7 +180,7 @@ async function fetchGeminiRawAudio(cleanText) {
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(150000),
+        signal: AbortSignal.timeout(90000),
         body: JSON.stringify({
           contents: [{ parts: [{ text: cleanText }] }],
           generationConfig: { responseModalities: ['AUDIO'] }
@@ -437,26 +437,35 @@ export function createWorkerServer() {
               model = gemRes.model;
             }
             const outBuffer = await compressBufferToAudio(rawBuffer, mimeType, bitrateKbps, outputFormat);
-            await fetch(callbackUrl, {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'x-render-secret': String(process.env.RENDER_AUDIO_SECRET || '')
-              },
-              signal: AbortSignal.timeout(45000),
-              body: JSON.stringify({
-                articleId: body.articleId,
-                lang: body.lang,
-                clipType: body.clipType || 'full_story',
-                textHash: body.textHash || '',
-                success: true,
-                mimeType: outputFormat === 'mp3' ? 'audio/mpeg' : 'audio/webm',
-                codec: outputFormat === 'mp3' ? 'mp3' : 'opus',
-                model,
-                compressedBytes: outBuffer.length,
-                audioBase64: outBuffer.toString('base64')
-              })
-            }).catch((cbErr) => console.error('[Render Async Callback Error]', cbErr.message));
+            const cbBody = JSON.stringify({
+              articleId: body.articleId,
+              lang: body.lang,
+              clipType: body.clipType || 'full_story',
+              textHash: body.textHash || '',
+              success: true,
+              mimeType: outputFormat === 'mp3' ? 'audio/mpeg' : 'audio/webm',
+              codec: outputFormat === 'mp3' ? 'mp3' : 'opus',
+              model,
+              compressedBytes: outBuffer.length,
+              audioBase64: outBuffer.toString('base64')
+            });
+            for (let cbTry = 0; cbTry < 2; cbTry++) {
+              try {
+                const cbRes = await fetch(callbackUrl, {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    'x-render-secret': String(process.env.RENDER_AUDIO_SECRET || '')
+                  },
+                  signal: AbortSignal.timeout(45000),
+                  body: cbBody
+                });
+                if (cbRes.ok) break;
+              } catch (cbErr) {
+                if (cbTry === 1) console.error('[Render Async Callback Error]', cbErr.message);
+                else await new Promise((r) => setTimeout(r, 2000));
+              }
+            }
           } catch (bgErr) {
             const isQuota = String(bgErr?.message || '').includes('429');
             await fetch(callbackUrl, {
