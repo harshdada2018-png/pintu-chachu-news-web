@@ -165,6 +165,7 @@ Disallow: /developer
 Disallow: /editor
 Disallow: /reporter
 Disallow: /login
+Allow: /api/media/
 Disallow: /api/
 
 User-agent: Googlebot

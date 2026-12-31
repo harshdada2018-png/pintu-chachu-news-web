@@ -2855,21 +2855,89 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
       return jsonResponse({ success: true });
     }
 
-    // 11. ImgBB Cloud Image Upload
+    // 11. Backblaze B2 Public Image Serving (Edge-Cached) & Cloud Image Upload
+    if (request.method === 'GET' && path.startsWith('/api/media/b2/')) {
+      const fileId = decodeURIComponent(path.slice('/api/media/b2/'.length)).trim();
+      if (!fileId || !isB2Configured(env)) {
+        return jsonResponse({ success: false, error: 'Image not found' }, 404);
+      }
+      try {
+        const { bytes, contentType } = await b2DownloadAudioBytes(env, fileId);
+        return new Response(bytes, {
+          status: 200,
+          headers: {
+            'Content-Type': contentType.startsWith('image/') ? contentType : 'image/webp',
+            'Cache-Control': 'public, max-age=31536000, immutable',
+            'X-Content-Type-Options': 'nosniff',
+            ...CORS_HEADERS
+          }
+        });
+      } catch (_e) {
+        return jsonResponse({ success: false, error: 'Failed to load image from Backblaze B2.' }, 404);
+      }
+    }
+
     if (request.method === 'POST' && path === '/api/upload/image') {
       const session = await getAuthSession(request, env);
       if (!session || !['reporter', 'editor', 'admin', 'developer'].includes(session.role)) {
         return jsonResponse({ success: false, error: 'Unauthorized' }, 401);
       }
-      const imgbbKey = String(env.IMGBB_API_KEY || '').trim();
-      if (!imgbbKey) {
-        return jsonResponse({ success: false, error: 'IMGBB_API_KEY not configured in Cloudflare Variables.' }, 500);
-      }
       const body = await request.json();
-      const rawImage = body.imageBase64 || body.image || '';
-      const base64Data = String(rawImage).replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '').trim();
+      const rawImage = String(body.imageBase64 || body.image || '');
+      const mimeMatch = rawImage.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,/i);
+      const mimeType = mimeMatch ? mimeMatch[1].toLowerCase() : 'image/webp';
+      const ext = mimeType.split('/')[1]?.replace('jpeg', 'jpg').replace(/[^a-z0-9]/g, '') || 'webp';
+      const base64Data = rawImage.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '').trim();
       if (!base64Data) {
         return jsonResponse({ success: false, error: 'No image data provided.' }, 400);
+      }
+
+      if (isB2Configured(env)) {
+        const binaryStr = atob(base64Data);
+        const bytes = new Uint8Array(binaryStr.length);
+        for (let i = 0; i < binaryStr.length; i++) {
+          bytes[i] = binaryStr.charCodeAt(i);
+        }
+        const safeFileName = `media/img_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`;
+        const uploaded = await b2UploadAudioBytes(env, safeFileName, bytes, mimeType);
+        const imageUrl = `/api/media/b2/${encodeURIComponent(uploaded.fileId)}`;
+        const sizeBytes = Number(uploaded.contentLength || bytes.length) || 0;
+        const sizeKb = Number((sizeBytes / 1024).toFixed(1));
+        const mediaList = await getKv(db, 'media_library', []);
+        const mediaAsset = {
+          id: `med_${Date.now()}`,
+          fileName: uploaded.fileName,
+          url: imageUrl,
+          display_url: imageUrl,
+          storageProvider: 'b2',
+          b2FileId: uploaded.fileId,
+          b2FileName: uploaded.fileName,
+          caption: String(body.caption || '').trim(),
+          credit: String(body.credit || '').trim(),
+          altText: String(body.altText || '').trim(),
+          width: body.width || null,
+          height: body.height || null,
+          sizeBytes,
+          sizeKb,
+          uploadedAt: new Date().toISOString(),
+          createdAt: new Date().toISOString()
+        };
+        mediaList.unshift(mediaAsset);
+        await setKv(db, 'media_library', capKvRecordList(mediaList, { maxItems: 250, maxJsonBytes: 750000 }));
+        return jsonResponse({
+          success: true,
+          url: imageUrl,
+          display_url: imageUrl,
+          file_name: uploaded.fileName,
+          size_kb: sizeKb,
+          storageProvider: 'b2',
+          asset: mediaAsset
+        });
+      }
+
+      const imgbbKey = String(env.IMGBB_API_KEY || '').trim();
+      if (!imgbbKey) {
+        return jsonResponse({ success: false, error: 'Neither Backblaze B2 nor IMGBB_API_KEY is configured in Cloudflare Variables.' }, 500);
       }
       const form = new FormData();
       form.append('image', base64Data);
