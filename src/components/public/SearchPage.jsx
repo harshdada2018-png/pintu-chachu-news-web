@@ -5,7 +5,13 @@ import { t, translateCategoryName } from '../../services/uiTranslations';
 import ArticleLink from '../common/ArticleLink';
 
 export default function SearchPage({ articles, categories, onSelectArticle, onBack, currentLanguage = 'hi' }) {
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('q') || '';
+    } catch (_e) {
+      return '';
+    }
+  });
   const [selectedCategory, setSelectedCategory] = useState('all');
 
   const activeCategories = categories && categories.length > 0 ? categories : DEFAULT_NEWSROOM_CATEGORIES;

@@ -112,6 +112,13 @@ export async function onRequestGet({ request, env, params }) {
     dateModified: modifiedIso,
     inLanguage: activeLang,
     articleSection: categoryName,
+    speakable: {
+      '@type': 'SpeakableSpecification',
+      xpath: [
+        '/html/head/title',
+        "/html/head/meta[@name='description']/@content"
+      ]
+    },
     author: { '@type': 'Person', name: authorName },
     publisher: {
       '@type': 'NewsMediaOrganization',
@@ -130,6 +137,27 @@ export async function onRequestGet({ request, env, params }) {
       { '@type': 'ListItem', position: 3, name: metaTitle, item: canonicalUrl }
     ]
   };
+
+  const isFactChecked = Boolean(art.factCheck || art.factChecked || art.isFactChecked || art.fact_check_status === 'verified');
+  const claimReviewJsonLd = isFactChecked ? {
+    '@context': 'https://schema.org',
+    '@type': 'ClaimReview',
+    url: canonicalUrl,
+    claimReviewed: String(art.factCheckClaim || metaTitle).slice(0, 200),
+    datePublished: publishedIso,
+    author: {
+      '@type': 'NewsMediaOrganization',
+      name: 'PUBLIC SPARK',
+      url: origin
+    },
+    reviewRating: {
+      '@type': 'Rating',
+      ratingValue: 5,
+      bestRating: 5,
+      worstRating: 1,
+      alternateName: 'Verified'
+    }
+  } : null;
 
   const fullPageTitle = `${metaTitle} - PUBLIC SPARK`;
 
@@ -199,7 +227,8 @@ export async function onRequestGet({ request, env, params }) {
           `    <meta property="article:modified_time" content="${escapeAttr(modifiedIso)}" />\n` +
           `    <meta property="article:section" content="${escapeAttr(categoryName)}" />\n` +
           `    <script type="application/ld+json">${escapeJsonLd(newsArticleJsonLd)}</script>\n` +
-          `    <script type="application/ld+json">${escapeJsonLd(breadcrumbJsonLd)}</script>\n`,
+          `    <script type="application/ld+json">${escapeJsonLd(breadcrumbJsonLd)}</script>\n` +
+          (claimReviewJsonLd ? `    <script type="application/ld+json">${escapeJsonLd(claimReviewJsonLd)}</script>\n` : ''),
           { html: true }
         );
       }
