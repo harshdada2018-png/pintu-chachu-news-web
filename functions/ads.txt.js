@@ -1,5 +1,5 @@
 export async function onRequestGet({ env }) {
-  let publisherId = '';
+  let publisherId = 'pub-1680404956367646';
   try {
     if (env?.DB) {
       const row = await env.DB.prepare("SELECT value_json FROM kv_store WHERE store_key = 'settings'").first();
