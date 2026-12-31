@@ -300,11 +300,11 @@ export default function App() {
   const [pollData, setPollData] = useState({
     enabled: false,
     id: 'poll-default-v1',
-    question: 'क्या आप मानते हैं कि AI न्यूज़ रीडर डिजिटल पत्रकारिता की गति और विश्वसनीयता को बढ़ाते हैं?',
+    question: 'Do AI news readers improve the speed and reliability of digital journalism?',
     options: [
-      { id: 'opt-1', label: 'हाँ, बिल्कुल (Yes, absolutely)', votes: 1420 },
-      { id: 'opt-2', label: 'नहीं, मानवीय संपादक ज़रूरी हैं (No, human editors are vital)', votes: 410 },
-      { id: 'opt-3', label: 'तटस्थ / अनिश्चित (Neutral / Unsure)', votes: 121 }
+      { id: 'opt-1', label: 'Yes, absolutely', votes: 1420 },
+      { id: 'opt-2', label: 'No, human editors are vital', votes: 410 },
+      { id: 'opt-3', label: 'Neutral / Unsure', votes: 121 }
     ],
     totalVotes: 1951
   });
@@ -1273,7 +1273,7 @@ export default function App() {
       });
     } else {
       setPendingArticles([newArticle, ...pendingArticles]);
-      setToastMessage('समाचार Editor Desk पर समीक्षा के लिए भेज दिया गया है!');
+      setToastMessage('Story submitted to Editor Desk for review.');
       setIsToastOpen(true);
     }
   };
@@ -1387,7 +1387,7 @@ export default function App() {
     setRejectedArticles(prev => prev.filter(a => a.id !== updatedStory.id));
     // Add to pendingArticles for editor review
     setPendingArticles(prev => [updatedStory, ...prev.filter(a => a.id !== updatedStory.id)]);
-    setToastMessage('संशोधित समाचार Editor Desk पर पुनः समीक्षा के लिए भेज दिया गया है!');
+    setToastMessage('Updated story resubmitted to Editor Desk for review.');
     setIsToastOpen(true);
   };
 
@@ -1481,7 +1481,7 @@ export default function App() {
         {/* PUBLIC HOME PAGE */}
         {activeView === 'home' && (
           <div className="container" style={{ padding: '1.5rem 1.25rem' }}>
-            <h1 className="sr-only">पब्लिक स्पार्क - स्वतंत्र डिजिटल न्यूज़रूम | PUBLIC SPARK</h1>
+            <h1 className="sr-only">PUBLIC SPARK - Independent Digital Newsroom</h1>
             
             {/* DEDICATED BOOKMARKS VIEW */}
             {activeCategory === 'bookmarks' ? (
@@ -1636,7 +1636,7 @@ export default function App() {
                               textDecoration: 'none',
                               fontWeight: '700'
                             }}
-                            title="Share on WhatsApp (व्हाट्सएप बुलेटिन शेयर करें)"
+                            title={t('shareWhatsAppBulletin', currentLanguage)}
                           >
                             <WhatsAppIcon size={13} color="var(--text-main)" />
                             <span className="hide-on-mobile">WhatsApp</span>
@@ -2181,7 +2181,7 @@ export default function App() {
                 HTTP 404 • Not Found
               </div>
               <h1 style={{ fontFamily: 'var(--font-serif)', fontSize: 'clamp(1.6rem, 4vw, 2.2rem)', fontWeight: '900', color: 'var(--text-main)', margin: '0 0 0.75rem 0' }}>
-                यह समाचार या पृष्ठ उपलब्ध नहीं है
+                {t('articleNotFound', currentLanguage)}
               </h1>
               <p style={{ fontSize: '0.95rem', color: 'var(--text-muted)', lineHeight: '1.6', margin: '0 auto 1.5rem auto', maxWidth: '480px' }}>
                 The requested article or page could not be found. It may have been removed or the URL may be incorrect.
@@ -2192,7 +2192,7 @@ export default function App() {
                 className="btn btn-primary"
                 style={{ minHeight: '44px', padding: '0.65rem 1.5rem', fontWeight: '800', fontSize: '0.92rem' }}
               >
-                मुख्य पृष्ठ पर लौटें (Back to Frontpage)
+                {t('backToFrontpage', currentLanguage)}
               </button>
             </div>
           </div>

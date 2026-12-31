@@ -428,7 +428,7 @@ export default function CategoryShelvesSection({
   return (
     <section
       className="newsroom-library-shelves-container"
-      aria-label={currentLanguage === 'hi' ? 'समाचार लाइब्रेरी शेल्व्स' : 'Newsroom Category Shelves'}
+      aria-label={t('newsroomCategoryShelves', currentLanguage)}
     >
       {/* Section Global Super-Header */}
       <div className="library-shelves-master-header">

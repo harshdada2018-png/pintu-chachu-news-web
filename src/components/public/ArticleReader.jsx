@@ -471,7 +471,7 @@ export default function ArticleReader({ article, articles = [], onBack, onSelect
         >
           <ArrowLeft size={15} /> 
           <span className="hide-on-mobile">{t('backToTopStories', currentLanguage)}</span>
-          <span className="show-on-mobile-inline">{t('back', currentLanguage) || 'वापस'}</span>
+          <span className="show-on-mobile-inline">{t('back', currentLanguage)}</span>
         </button>
 
         <div className="reader-actions-group" style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
@@ -537,7 +537,7 @@ export default function ArticleReader({ article, articles = [], onBack, onSelect
               textDecoration: 'none',
               fontWeight: '700'
             }}
-            title="WhatsApp पर स्मार्ट बुलेटिन शेयर करें"
+            title={t('shareWhatsAppBulletin', currentLanguage)}
           >
             <WhatsAppIcon size={14} color="var(--text-main)" />
             <span className="hide-on-mobile">WhatsApp</span>
@@ -953,7 +953,7 @@ export default function ArticleReader({ article, articles = [], onBack, onSelect
                         padding: '0.15rem 0.5rem',
                         borderRadius: '3px'
                       }}>
-                        ये भी पढ़ें (Also Read)
+                        {t('alsoRead', currentLanguage)}
                       </span>
                       {midArticleStory.category && (
                         <span style={{
@@ -1273,7 +1273,7 @@ export default function ArticleReader({ article, articles = [], onBack, onSelect
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <FileText size={18} color="var(--accent-crimson)" />
             <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: '900', color: 'var(--text-main)', letterSpacing: '0.01em' }}>
-              स्रोत एवं संदर्भ (Official Sources & Gazette Citations)
+              {t('officialSourcesTitle', currentLanguage)}
             </h3>
           </div>
           <span style={{
@@ -1294,7 +1294,7 @@ export default function ArticleReader({ article, articles = [], onBack, onSelect
         </div>
 
         <p style={{ margin: '0 0 1rem 0', fontSize: '0.82rem', color: 'var(--text-subtle)', lineHeight: '1.5' }}>
-          सार्वजनिक विश्वास और निष्पक्ष पत्रकारिता के तहत यह समाचार प्रमाणित प्राथमिक अभिलेखों, सरकारी राजपत्रों एवं आधिकारिक प्रेस नोट पर आधारित है।
+          {t('officialSourcesDesc', currentLanguage)}
         </p>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
@@ -1368,7 +1368,7 @@ export default function ArticleReader({ article, articles = [], onBack, onSelect
                   }}
                   title="Open official primary source document"
                 >
-                  <span>दस्तावेज़ देखें</span>
+                  <span>{t('viewDocument', currentLanguage)}</span>
                   <ExternalLink size={13} />
                 </a>
               )}
@@ -1414,7 +1414,7 @@ export default function ArticleReader({ article, articles = [], onBack, onSelect
                 color: 'var(--text-main)',
                 letterSpacing: '-0.01em'
               }}>
-                संबंधित ख़बरें (Related Stories)
+                {t('relatedStories', currentLanguage)}
               </h3>
             </div>
             {activeArticle.category && (
@@ -1574,7 +1574,7 @@ export default function ArticleReader({ article, articles = [], onBack, onSelect
                       color: 'var(--accent-crimson)',
                       fontWeight: '800'
                     }}>
-                      पढ़ें <ArrowRight size={12} />
+                      {t('readShort', currentLanguage)} <ArrowRight size={12} />
                     </span>
                   </div>
                 </div>
@@ -1630,7 +1630,7 @@ export default function ArticleReader({ article, articles = [], onBack, onSelect
               boxShadow: '0 2px 8px rgba(37, 211, 102, 0.3)',
               minHeight: '36px'
             }}
-            title="WhatsApp पर स्मार्ट समाचार कार्ड शेयर करें"
+            title={t('shareWhatsAppCard', currentLanguage)}
           >
             <WhatsAppIcon size={16} color="#FFFFFF" />
             <span>WhatsApp</span>
@@ -1794,7 +1794,7 @@ export default function ArticleReader({ article, articles = [], onBack, onSelect
                   }}
                 >
                   <WhatsAppIcon size={18} color="#FFFFFF" />
-                  <span>WhatsApp पर भेजें (Send Card)</span>
+                  <span>{t('sendWhatsAppCard', currentLanguage)}</span>
                 </a>
                 <button
                   type="button"
@@ -1803,7 +1803,7 @@ export default function ArticleReader({ article, articles = [], onBack, onSelect
                     if (ok) {
                       setCopiedWhatsAppCard(true);
                       setTimeout(() => setCopiedWhatsAppCard(false), 2500);
-                      if (onShowToast) onShowToast('WhatsApp समाचार कार्ड कॉपी हो गया!');
+                      if (onShowToast) onShowToast(t('whatsAppCardCopied', currentLanguage));
                     }
                   }}
                   className="btn btn-outline"
@@ -1822,7 +1822,7 @@ export default function ArticleReader({ article, articles = [], onBack, onSelect
                   }}
                 >
                   {copiedWhatsAppCard ? <Check size={16} color="var(--accent-emerald)" /> : <Copy size={16} />}
-                  <span>{copiedWhatsAppCard ? 'कार्ड कॉपी हो गया!' : 'कार्ड कॉपी करें (Copy Card)'}</span>
+                  <span>{copiedWhatsAppCard ? t('cardCopied', currentLanguage) : t('copyCard', currentLanguage)}</span>
                 </button>
               </div>
             </div>
@@ -1927,7 +1927,7 @@ export default function ArticleReader({ article, articles = [], onBack, onSelect
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                 <ShieldCheck size={22} color="var(--accent-crimson)" />
                 <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: '900', color: 'var(--text-main)' }}>
-                  संपादकीय तथ्य सत्यापन रिपोर्ट
+                  {t('editorialFactReport', currentLanguage)}
                 </h3>
               </div>
               <button
@@ -2037,7 +2037,7 @@ export default function ArticleReader({ article, articles = [], onBack, onSelect
                   style={{ padding: '0.55rem 1rem', fontSize: '0.82rem', fontWeight: '700', minHeight: '44px', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
                 >
                   <FileText size={15} />
-                  <span>स्रोत व संदर्भ देखें (View Citations)</span>
+                  <span>{t('viewCitations', currentLanguage)}</span>
                 </button>
               )}
               <button
@@ -2046,7 +2046,7 @@ export default function ArticleReader({ article, articles = [], onBack, onSelect
                 className="btn btn-primary"
                 style={{ padding: '0.55rem 1.25rem', fontSize: '0.82rem', fontWeight: '800', minHeight: '44px' }}
               >
-                बंद करें (Close)
+                {t('close', currentLanguage)}
               </button>
             </div>
           </div>
