@@ -80,7 +80,11 @@ export default function SearchPage({ articles, categories, onSelectArticle, onBa
       <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
         {filteredArticles.length === 0 ? (
           <div style={{ background: 'var(--bg-surface)', padding: '3rem', borderRadius: 'var(--radius-md)', textAlign: 'center', color: 'var(--text-subtle)' }}>
-            {t('noArticlesMatch', currentLanguage)}
+            {(() => {
+              const label = t('noArticlesMatch', currentLanguage);
+              if (label && label !== 'noArticlesMatch') return label;
+              return currentLanguage === 'hi' ? 'कोई संबंधित समाचार नहीं मिला।' : 'No matching articles found.';
+            })()}
           </div>
         ) : (
           filteredArticles.map((art) => (

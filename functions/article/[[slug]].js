@@ -63,6 +63,7 @@ export async function onRequestGet({ request, env, params }) {
   const origLang = normalizeSeoLang(art.originalLanguage || 'hi') || 'hi';
   let metaTitle = String(art.title || 'PUBLIC SPARK').trim();
   let metaDesc = stripMarkdownForMeta(art.summary || art.content || '', 165);
+  let ssrBodyText = String(art.content || art.summary || '').trim();
   let activeLang = origLang;
 
   if (reqLang && reqLang !== origLang) {
@@ -73,6 +74,7 @@ export async function onRequestGet({ request, env, params }) {
       if (tr?.title) {
         metaTitle = String(tr.title).trim();
         metaDesc = stripMarkdownForMeta(tr.summary || tr.body || metaDesc, 165);
+        if (tr.body || tr.summary) ssrBodyText = String(tr.body || tr.summary).trim();
         activeLang = reqLang;
       }
     } catch (_e) {}
@@ -161,6 +163,30 @@ export async function onRequestGet({ request, env, params }) {
 
   const fullPageTitle = `${metaTitle} - PUBLIC SPARK`;
 
+  const ssrParagraphsHtml = ssrBodyText
+    .replace(/!\[.*?\]\(.*?\)/g, '')
+    .replace(/\[(.*?)\]\(.*?\)/g, '$1')
+    .replace(/\+{2,3}|[*#_`~>]/g, '')
+    .split(/\n+/)
+    .map(p => p.trim())
+    .filter(Boolean)
+    .slice(0, 40)
+    .map(p => `<p>${escapeAttr(p)}</p>`)
+    .join('\n      ');
+
+  const ssrArticleHtml = `
+    <main style="max-width:780px;margin:2rem auto;padding:1rem;font-family:sans-serif;line-height:1.7;color:#111;">
+      <article>
+        <p style="font-size:0.85rem;color:#B81D13;font-weight:700;">${escapeAttr(categoryName)} | PUBLIC SPARK</p>
+        <h1 style="font-size:1.8rem;line-height:1.3;margin:0.5rem 0;">${escapeAttr(metaTitle)}</h1>
+        <p style="font-size:0.85rem;color:#555;">By ${escapeAttr(authorName)} | Published ${escapeAttr(publishedIso)}</p>
+        <img src="${escapeAttr(imageUrl)}" alt="${escapeAttr(metaTitle)}" style="max-width:100%;height:auto;margin:1rem 0;" />
+        ${metaDesc ? `<p><strong>${escapeAttr(metaDesc)}</strong></p>` : ''}
+        ${ssrParagraphsHtml}
+      </article>
+    </main>
+  `;
+
   const rewriter = new HTMLRewriter()
     .on('html', {
       element(el) {
@@ -236,12 +262,17 @@ export async function onRequestGet({ request, env, params }) {
           { html: true }
         );
       }
+    })
+    .on('div#root', {
+      element(el) {
+        el.setInnerContent(ssrArticleHtml, { html: true });
+      }
     });
 
   const transformed = rewriter.transform(baseRes);
   const headers = new Headers(transformed.headers);
   headers.set('Content-Type', 'text/html; charset=utf-8');
-  headers.set('Cache-Control', 'public, max-age=120, s-maxage=300');
+  headers.set('Cache-Control', 'public, max-age=120, s-maxage=900, stale-while-revalidate=1800');
   return new Response(transformed.body, { status: 200, headers });
 }
 
