@@ -647,8 +647,8 @@ export function updateStaffPasswordWithToken(email, newPlainPassword, resetToken
 
   const staffListCheck = getStaffList();
   const targetCheck = staffListCheck.find(s => s.email.toLowerCase() === cleanEmail);
-  const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
-  if (targetCheck?.lastPasswordResetAt && (Date.now() - new Date(targetCheck.lastPasswordResetAt).getTime() < SIX_HOURS_MS)) {
+  const FOUR_HOURS_MS = 4 * 60 * 60 * 1000;
+  if (targetCheck?.lastPasswordResetAt && (Date.now() - new Date(targetCheck.lastPasswordResetAt).getTime() < FOUR_HOURS_MS)) {
     return { success: false, error: 'You cannot reset your password right now. Please contact Admin or try again after some time.' };
   }
 

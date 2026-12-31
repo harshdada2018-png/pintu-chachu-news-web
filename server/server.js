@@ -8024,8 +8024,8 @@ function validateDobAndConsentServer({ dob, parentName, parentEmail, parentConse
           }));
         }
 
-        const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
-        if (staff.lastPasswordResetAt && (Date.now() - new Date(staff.lastPasswordResetAt).getTime() < SIX_HOURS_MS)) {
+        const FOUR_HOURS_MS = 4 * 60 * 60 * 1000;
+        if (staff.lastPasswordResetAt && (Date.now() - new Date(staff.lastPasswordResetAt).getTime() < FOUR_HOURS_MS)) {
           res.writeHead(429, { 'Content-Type': 'application/json' });
           return res.end(JSON.stringify({
             success: false,

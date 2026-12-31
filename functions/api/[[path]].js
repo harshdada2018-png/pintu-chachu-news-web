@@ -2482,8 +2482,8 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
       if (!staff) {
         return jsonResponse({ success: true, message: uniformMsg });
       }
-      const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
-      if (staff.lastPasswordResetAt && (Date.now() - new Date(staff.lastPasswordResetAt).getTime() < SIX_HOURS_MS)) {
+      const FOUR_HOURS_MS = 4 * 60 * 60 * 1000;
+      if (staff.lastPasswordResetAt && (Date.now() - new Date(staff.lastPasswordResetAt).getTime() < FOUR_HOURS_MS)) {
         return jsonResponse({ success: true, message: uniformMsg });
       }
       const existingPwdOtp = await getKv(db, `otp_pwd_${cleanEmail}`, null);
@@ -2536,8 +2536,8 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
       const staffList = await getKv(db, 'staff', []);
       const target = staffList.find(s => String(s.email || '').toLowerCase() === cleanEmail);
       if (!target) return jsonResponse({ success: false, error: 'Account not found.' }, 404);
-      const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
-      if (target.lastPasswordResetAt && (Date.now() - new Date(target.lastPasswordResetAt).getTime() < SIX_HOURS_MS)) {
+      const FOUR_HOURS_MS = 4 * 60 * 60 * 1000;
+      if (target.lastPasswordResetAt && (Date.now() - new Date(target.lastPasswordResetAt).getTime() < FOUR_HOURS_MS)) {
         return jsonResponse({
           success: false,
           error: 'You cannot reset your password right now. Please contact Admin or try again after some time.'

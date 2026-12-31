@@ -1,5 +1,14 @@
 import { resolveArticleIso, toIsoDate } from '../../cloudflare/seoHelper.js';
 
+const SUPPORTED_SEO_LANGS = ['en', 'hi', 'bn', 'mr', 'te', 'ta', 'gu', 'kn', 'ml', 'pa', 'or', 'as', 'ur', 'fr', 'it', 'ja', 'id', 'zh-TW', 'ru'];
+
+function normalizeSeoLang(raw) {
+  const clean = String(raw || '').trim();
+  if (!clean) return '';
+  if (clean.toLowerCase() === 'zh-tw') return 'zh-TW';
+  return clean.toLowerCase();
+}
+
 function stripMarkdownForMeta(text, maxLen = 165) {
   const clean = String(text || '')
     .replace(/!\[.*?\]\(.*?\)/g, '')
@@ -50,8 +59,8 @@ export async function onRequestGet({ request, env, params }) {
 
   if (!isArticlePublicNow(art)) return baseRes;
 
-  const reqLang = String(reqUrl.searchParams.get('lang') || '').trim().toLowerCase();
-  const origLang = String(art.originalLanguage || 'hi').trim().toLowerCase();
+  const reqLang = normalizeSeoLang(reqUrl.searchParams.get('lang'));
+  const origLang = normalizeSeoLang(art.originalLanguage || 'hi') || 'hi';
   let metaTitle = String(art.title || 'PUBLIC SPARK').trim();
   let metaDesc = stripMarkdownForMeta(art.summary || art.content || '', 165);
   let activeLang = origLang;
@@ -69,7 +78,17 @@ export async function onRequestGet({ request, env, params }) {
     } catch (_e) {}
   }
 
-  const canonicalUrl = `${origin}/article/${encodeURIComponent(art.slug || art.id)}${reqLang && reqLang !== origLang ? `?lang=${encodeURIComponent(reqLang)}` : ''}`;
+  const escapeAttr = (v) => String(v || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const encodedSlug = encodeURIComponent(art.slug || art.id);
+  const baseArticleUrl = `${origin}/article/${encodedSlug}`;
+  const canonicalUrl = `${baseArticleUrl}${activeLang !== origLang ? `?lang=${encodeURIComponent(activeLang)}` : ''}`;
+  const hreflangLinks = [
+    `<link rel="alternate" hreflang="x-default" href="${escapeAttr(baseArticleUrl)}" />`,
+    ...SUPPORTED_SEO_LANGS.map((code) => {
+      const href = code === origLang ? baseArticleUrl : `${baseArticleUrl}?lang=${encodeURIComponent(code)}`;
+      return `<link rel="alternate" hreflang="${escapeAttr(code)}" href="${escapeAttr(href)}" />`;
+    })
+  ].join('\n    ');
   const rawImg = String(art.featured_image || art.image || '').trim();
   const imageUrl = rawImg && !rawImg.startsWith('data:')
     ? (rawImg.startsWith('http') ? rawImg : `${origin}${rawImg.startsWith('/') ? '' : '/'}${rawImg}`)
@@ -113,9 +132,13 @@ export async function onRequestGet({ request, env, params }) {
   };
 
   const fullPageTitle = `${metaTitle} - PUBLIC SPARK`;
-  const escapeAttr = (v) => String(v || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
   const rewriter = new HTMLRewriter()
+    .on('html', {
+      element(el) {
+        el.setAttribute('lang', activeLang);
+      }
+    })
     .on('title', {
       element(el) {
         el.setInnerContent(fullPageTitle);
@@ -170,6 +193,8 @@ export async function onRequestGet({ request, env, params }) {
       element(el) {
         el.append(
           `\n    <meta property="og:url" content="${escapeAttr(canonicalUrl)}" />\n` +
+          `    <meta property="og:locale" content="${escapeAttr(activeLang)}" />\n` +
+          `    ${hreflangLinks}\n` +
           `    <meta property="article:published_time" content="${escapeAttr(publishedIso)}" />\n` +
           `    <meta property="article:modified_time" content="${escapeAttr(modifiedIso)}" />\n` +
           `    <meta property="article:section" content="${escapeAttr(categoryName)}" />\n` +
