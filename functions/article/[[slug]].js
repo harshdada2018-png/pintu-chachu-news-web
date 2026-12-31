@@ -1,0 +1,189 @@
+import { resolveArticleIso, toIsoDate } from '../../cloudflare/seoHelper.js';
+
+function stripMarkdownForMeta(text, maxLen = 165) {
+  const clean = String(text || '')
+    .replace(/!\[.*?\]\(.*?\)/g, '')
+    .replace(/\[(.*?)\]\(.*?\)/g, '$1')
+    .replace(/\+{2,3}|[*#_`~>]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (clean.length <= maxLen) return clean;
+  return `${clean.slice(0, maxLen - 3).trim()}...`;
+}
+
+function isArticlePublicNow(art) {
+  if (!art) return false;
+  if (art.status === 'published' || !art.status) return true;
+  if (art.status === 'scheduled' && art.scheduledPublishTime) {
+    const raw = String(art.scheduledPublishTime).trim();
+    const norm = /Z$|[+-]\d{2}:?\d{2}$/i.test(raw) ? raw : `${raw}+05:30`;
+    const ms = Date.parse(norm);
+    return !Number.isNaN(ms) && ms <= Date.now();
+  }
+  return false;
+}
+
+function escapeJsonLd(obj) {
+  return JSON.stringify(obj).replace(/</g, '\\u003c');
+}
+
+export async function onRequestGet({ request, env, params }) {
+  const reqUrl = new URL(request.url);
+  const origin = reqUrl.origin;
+
+  const baseRes = await env.ASSETS.fetch(new Request(`${origin}/`, { headers: request.headers }));
+  if (!baseRes.ok || !env.DB) return baseRes;
+
+  const slugParts = Array.isArray(params?.slug) ? params.slug : (params?.slug ? [params.slug] : []);
+  const rawSlug = decodeURIComponent(slugParts.join('/')).trim();
+  if (!rawSlug) return baseRes;
+
+  let art = null;
+  try {
+    const row = await env.DB.prepare('SELECT data_json FROM articles WHERE slug = ? OR id = ? LIMIT 1')
+      .bind(rawSlug, rawSlug)
+      .first();
+    if (row?.data_json) art = JSON.parse(row.data_json);
+  } catch (_e) {
+    return baseRes;
+  }
+
+  if (!isArticlePublicNow(art)) return baseRes;
+
+  const reqLang = String(reqUrl.searchParams.get('lang') || '').trim().toLowerCase();
+  const origLang = String(art.originalLanguage || 'hi').trim().toLowerCase();
+  let metaTitle = String(art.title || 'PUBLIC SPARK').trim();
+  let metaDesc = stripMarkdownForMeta(art.summary || art.content || '', 165);
+  let activeLang = origLang;
+
+  if (reqLang && reqLang !== origLang) {
+    try {
+      const tr = await env.DB.prepare('SELECT title, summary, body FROM translations WHERE cache_key = ? AND status = ?')
+        .bind(`${art.id}:${reqLang}`, 'done')
+        .first();
+      if (tr?.title) {
+        metaTitle = String(tr.title).trim();
+        metaDesc = stripMarkdownForMeta(tr.summary || tr.body || metaDesc, 165);
+        activeLang = reqLang;
+      }
+    } catch (_e) {}
+  }
+
+  const canonicalUrl = `${origin}/article/${encodeURIComponent(art.slug || art.id)}${reqLang && reqLang !== origLang ? `?lang=${encodeURIComponent(reqLang)}` : ''}`;
+  const rawImg = String(art.featured_image || art.image || '').trim();
+  const imageUrl = rawImg && !rawImg.startsWith('data:')
+    ? (rawImg.startsWith('http') ? rawImg : `${origin}${rawImg.startsWith('/') ? '' : '/'}${rawImg}`)
+    : `${origin}/logo.png`;
+
+  const publishedIso = resolveArticleIso(art);
+  const modifiedIso = toIsoDate(art.updatedAt || art.updated_at, publishedIso);
+  const authorName = typeof art.author === 'object' && art.author !== null
+    ? String(art.author.name || 'PublicSpark Desk')
+    : String(art.author || 'PublicSpark Desk');
+  const categoryName = String(art.category || 'News');
+
+  const newsArticleJsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'NewsArticle',
+    mainEntityOfPage: { '@type': 'WebPage', '@id': canonicalUrl },
+    headline: metaTitle.slice(0, 110),
+    description: metaDesc,
+    image: [imageUrl],
+    datePublished: publishedIso,
+    dateModified: modifiedIso,
+    inLanguage: activeLang,
+    articleSection: categoryName,
+    author: { '@type': 'Person', name: authorName },
+    publisher: {
+      '@type': 'NewsMediaOrganization',
+      name: 'PUBLIC SPARK',
+      url: origin,
+      logo: { '@type': 'ImageObject', url: `${origin}/logo.png` }
+    }
+  };
+
+  const breadcrumbJsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: `${origin}/` },
+      { '@type': 'ListItem', position: 2, name: categoryName, item: `${origin}/?category=${encodeURIComponent(art.category_slug || categoryName)}` },
+      { '@type': 'ListItem', position: 3, name: metaTitle, item: canonicalUrl }
+    ]
+  };
+
+  const fullPageTitle = `${metaTitle} - PUBLIC SPARK`;
+  const escapeAttr = (v) => String(v || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+  const rewriter = new HTMLRewriter()
+    .on('title', {
+      element(el) {
+        el.setInnerContent(fullPageTitle);
+      }
+    })
+    .on('meta[name="description"]', {
+      element(el) {
+        el.setAttribute('content', metaDesc);
+      }
+    })
+    .on('link[rel="canonical"]', {
+      element(el) {
+        el.setAttribute('href', canonicalUrl);
+      }
+    })
+    .on('meta[property="og:title"]', {
+      element(el) {
+        el.setAttribute('content', metaTitle);
+      }
+    })
+    .on('meta[property="og:description"]', {
+      element(el) {
+        el.setAttribute('content', metaDesc);
+      }
+    })
+    .on('meta[property="og:type"]', {
+      element(el) {
+        el.setAttribute('content', 'article');
+      }
+    })
+    .on('meta[property="og:image"]', {
+      element(el) {
+        el.setAttribute('content', imageUrl);
+      }
+    })
+    .on('meta[name="twitter:title"]', {
+      element(el) {
+        el.setAttribute('content', metaTitle);
+      }
+    })
+    .on('meta[name="twitter:description"]', {
+      element(el) {
+        el.setAttribute('content', metaDesc);
+      }
+    })
+    .on('meta[name="twitter:image"]', {
+      element(el) {
+        el.setAttribute('content', imageUrl);
+      }
+    })
+    .on('head', {
+      element(el) {
+        el.append(
+          `\n    <meta property="og:url" content="${escapeAttr(canonicalUrl)}" />\n` +
+          `    <meta property="article:published_time" content="${escapeAttr(publishedIso)}" />\n` +
+          `    <meta property="article:modified_time" content="${escapeAttr(modifiedIso)}" />\n` +
+          `    <meta property="article:section" content="${escapeAttr(categoryName)}" />\n` +
+          `    <script type="application/ld+json">${escapeJsonLd(newsArticleJsonLd)}</script>\n` +
+          `    <script type="application/ld+json">${escapeJsonLd(breadcrumbJsonLd)}</script>\n`,
+          { html: true }
+        );
+      }
+    });
+
+  const transformed = rewriter.transform(baseRes);
+  const headers = new Headers(transformed.headers);
+  headers.set('Content-Type', 'text/html; charset=utf-8');
+  headers.set('Cache-Control', 'public, max-age=120, s-maxage=300');
+  return new Response(transformed.body, { status: 200, headers });
+}
+

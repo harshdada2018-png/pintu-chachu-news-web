@@ -990,7 +990,7 @@ export default function MonetizationDesk({ onShowToast, articles = [], categorie
                           <div>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem', flexWrap: 'wrap', gap: '0.4rem' }}>
                               <label style={{ fontSize: '0.76rem', fontWeight: '800', color: 'var(--text-main)', margin: 0 }}>
-                                Placement Scope (Ad kahan dikhega):
+                                Placement Scope:
                               </label>
                               <span style={{ fontSize: '0.68rem', color: 'var(--text-subtle)' }}>
                                 One-click scope switcher
@@ -1004,7 +1004,7 @@ export default function MonetizationDesk({ onShowToast, articles = [], categorie
                                 className={`btn ${(!slot.scope || slot.scope === 'global') ? 'btn-primary' : 'btn-outline'}`}
                                 style={{ padding: '0.35rem 0.75rem', fontSize: '0.74rem', fontWeight: '700', display: 'flex', alignItems: 'center', gap: '0.35rem' }}
                               >
-                                <Globe size={13} /> Poori Site (Global)
+                                <Globe size={13} /> Entire Site (Global)
                               </button>
                               <button
                                 type="button"
@@ -1012,7 +1012,7 @@ export default function MonetizationDesk({ onShowToast, articles = [], categorie
                                 className={`btn ${slot.scope === 'category' ? 'btn-primary' : 'btn-outline'}`}
                                 style={{ padding: '0.35rem 0.75rem', fontSize: '0.74rem', fontWeight: '700', display: 'flex', alignItems: 'center', gap: '0.35rem' }}
                               >
-                                <Tag size={13} /> Is Category Mein
+                                <Tag size={13} /> Specific Category
                               </button>
                               <button
                                 type="button"
@@ -1020,7 +1020,7 @@ export default function MonetizationDesk({ onShowToast, articles = [], categorie
                                 className={`btn ${slot.scope === 'article' ? 'btn-primary' : 'btn-outline'}`}
                                 style={{ padding: '0.35rem 0.75rem', fontSize: '0.74rem', fontWeight: '700', display: 'flex', alignItems: 'center', gap: '0.35rem' }}
                               >
-                                <FileText size={13} /> Sirf Ek Article Mein
+                                <FileText size={13} /> Single Article Only
                               </button>
                             </div>
 
@@ -1031,13 +1031,13 @@ export default function MonetizationDesk({ onShowToast, articles = [], categorie
                                   Global Scope Active:
                                 </span>
                                 <span style={{ fontSize: '0.7rem', color: 'var(--text-subtle)' }}>
-                                  Ye sponsor ad poori website ke sabhi pages aur har article par dikhega (~All readers).
+                                  This sponsor ad will appear across all pages and articles on the website.
                                 </span>
                                 
                                 {/* Optional Exclude Articles */}
                                 <div style={{ marginTop: '0.5rem', paddingTop: '0.5rem', borderTop: '1px dashed var(--border-light)' }}>
                                   <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: '800', color: 'var(--text-main)', marginBottom: '0.25rem' }}>
-                                    Optional: Exclude Specific Articles (Kisi specific article me ad nahi dikhana ho to select karein):
+                                    Optional: Exclude Specific Articles (select any article where this ad should not appear):
                                   </label>
                                   <select
                                     onChange={(e) => {

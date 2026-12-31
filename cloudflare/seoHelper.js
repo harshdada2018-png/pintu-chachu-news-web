@@ -13,7 +13,9 @@ export function escapeXml(str) {
 }
 
 export function resolveArticleIso(art, fallbackIso = '2026-01-01T00:00:00.000Z') {
-  const candidates = [art?.createdAt, art?.created_at, art?.publishDateISO, art?.publishedAt, art?.published_at];
+  const candidates = art?.scheduledPublishTime
+    ? [art?.published_at, art?.scheduledPublishTime, art?.publishedAt, art?.publishDateISO, art?.createdAt, art?.created_at]
+    : [art?.createdAt, art?.created_at, art?.publishDateISO, art?.publishedAt, art?.published_at];
   for (const raw of candidates) {
     if (!raw || typeof raw !== 'string') continue;
     if (raw.includes('-') || raw.includes('T') || raw.includes(':')) {
@@ -177,9 +179,28 @@ Allow: /
 User-agent: WhatsApp
 Allow: /
 
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: GPTBot
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
 Sitemap: ${origin}/sitemap.xml
 Sitemap: ${origin}/news-sitemap.xml
 Sitemap: ${origin}/rss.xml
+# AI Discovery: ${origin}/llms.txt
 `;
 }
 
