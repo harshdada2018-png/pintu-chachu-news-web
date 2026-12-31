@@ -1524,7 +1524,8 @@ async function handleApiRequest(request, env, context = null) {
         if (a.status === 'scheduled' && a.scheduledPublishTime) {
           const schedMs = parseScheduleMs(a.scheduledPublishTime);
           if (!isNaN(schedMs) && schedMs <= now) {
-            const promoted = { ...a, status: 'published', published_at: a.scheduledPublishTime, updatedAt: new Date(now).toISOString() };
+            const schedIso = new Date(schedMs).toISOString();
+            const promoted = { ...a, status: 'published', published_at: a.scheduledPublishTime, createdAt: schedIso, updatedAt: new Date(now).toISOString() };
             dueScheduled.push(promoted);
             return promoted;
           }
@@ -1533,8 +1534,8 @@ async function handleApiRequest(request, env, context = null) {
       });
       if (dueScheduled.length > 0) {
         await Promise.all(dueScheduled.map(p =>
-          db.prepare('UPDATE articles SET status = ?, data_json = ?, updatedAt = ? WHERE id = ?')
-            .bind('published', JSON.stringify(p), p.updatedAt, String(p.id)).run().catch(() => {})
+          db.prepare('UPDATE articles SET status = ?, data_json = ?, createdAt = ?, updatedAt = ? WHERE id = ?')
+            .bind('published', JSON.stringify(p), p.createdAt, p.updatedAt, String(p.id)).run().catch(() => {})
         ));
       }
 
@@ -1617,6 +1618,10 @@ async function handleApiRequest(request, env, context = null) {
       if (!isStaff && !isPubliclyVisible) {
         return jsonResponse({ success: false, error: 'Article not found' }, 404);
       }
+      if (art.status === 'scheduled' && art.scheduledPublishTime && !isNaN(schedMs) && schedMs <= Date.now()) {
+        const schedIso = new Date(schedMs).toISOString();
+        art = { ...art, status: 'published', published_at: art.scheduledPublishTime, createdAt: schedIso };
+      }
       const imgUrl = art.featured_image || art.image || '';
       if (imgUrl) {
         art = { ...art, featured_image: imgUrl, image: art.image || imgUrl };
@@ -1656,11 +1661,13 @@ async function handleApiRequest(request, env, context = null) {
       }
       const slug = existingArt?.slug || String(body.slug || '').trim() || generateSafeArticleSlug(body.title, id);
       const status = session.role === 'reporter' ? 'draft' : (body.status || 'published');
+      const schedRaw = String(body.scheduledPublishTime || '').trim();
       const article = {
         ...body,
         id,
         slug,
         status,
+        ...(status === 'scheduled' && schedRaw ? { published_at: schedRaw } : {}),
         author: body.author || session.name || 'PublicSpark Desk',
         authorEmail: body.authorEmail || session.email,
         createdAt: existingArt?.createdAt || body.createdAt || nowIso,

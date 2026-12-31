@@ -168,12 +168,14 @@ export function formatPublishedTime(timeStr, targetLang = 'hi') {
  */
 export function formatExactArticleDateTime(article, targetLang = 'hi') {
   if (!article) return '';
-  const candidates = [
-    article.published_at,
-    article.createdAt,
-    article.updatedAt,
-    article.scheduledPublishTime
-  ].filter(Boolean);
+  const candidates = (article.status === 'scheduled' && article.scheduledPublishTime)
+    ? [article.scheduledPublishTime, article.published_at, article.createdAt, article.updatedAt]
+    : [
+        article.published_at,
+        article.scheduledPublishTime,
+        article.createdAt,
+        article.updatedAt
+      ].filter(Boolean);
 
   for (const raw of candidates) {
     const str = String(raw).trim();
@@ -215,7 +217,9 @@ export function formatExactArticleDateTime(article, targetLang = 'hi') {
  * Never returns a mutable wall-clock `new Date()` for existing stories without timestamps.
  */
 export function resolveStableArticleIso(art, fallbackIso = '2026-01-01T00:00:00.000Z') {
-  const candidates = [art?.createdAt, art?.created_at, art?.publishDateISO, art?.publishedAt, art?.published_at];
+  const candidates = art?.scheduledPublishTime
+    ? [art?.published_at, art?.scheduledPublishTime, art?.publishedAt, art?.publishDateISO, art?.createdAt, art?.created_at]
+    : [art?.createdAt, art?.created_at, art?.publishDateISO, art?.publishedAt, art?.published_at];
   for (const raw of candidates) {
     if (!raw || typeof raw !== 'string') continue;
     if (raw.includes('-') || raw.includes('T') || raw.includes(':')) {
