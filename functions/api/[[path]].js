@@ -358,7 +358,7 @@ function getAudioShardTargets(env) {
 }
 
 function parseAudioLangFromCacheKey(cacheKey) {
-  const m = String(cacheKey || '').match(/_(hi|en)_(?:full_story|clip_1_intro|clip_2_body)$/i);
+  const m = String(cacheKey || '').match(/_(hi|en)_(?:full_story|clip_1_intro|clip_2_body|part_[0-3])$/i);
   return m ? m[1].toLowerCase() : null;
 }
 
