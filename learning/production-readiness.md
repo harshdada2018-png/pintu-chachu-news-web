@@ -124,3 +124,15 @@ VITE_ADSENSE_CLIENT_ID="ca-pub-XXXXXXXXXXXXXXXX"
 - **Static Syntax Check**: `node -c server/server.js` (0 errors).
 - **Linter Audit**: `npx oxlint` (0 errors across all source files).
 - **Production Build**: `npm run build` (Clean exit code 0, all 1897 modules compiled).
+
+---
+
+## 5. Pending External Integrations (Deferred by Boss)
+
+- **Meta Graph API Auto-Post (`functions/api/[[path]].js` -> `autoPublishToMeta`):**
+  - **Code Status:** `Implemented & Verified` (non-blocking `context.waitUntil` + D1 `social_post_log` duplicate guard + `mediaService.js` `< 200 KB` JPEG compression).
+  - **Pending Credentials (Cloudflare Environment Variables):**
+    - `META_PAGE_ID`
+    - `META_IG_USER_ID` (optional, for Instagram Business linked to Facebook Page)
+    - `META_PAGE_ACCESS_TOKEN`
+  - **Impact While Unset:** Zero impact — article publishing, TTS, and translation work normally and `autoPublishToMeta` cleanly skips until keys are added.

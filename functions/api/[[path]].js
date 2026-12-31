@@ -1437,6 +1437,130 @@ async function saveAudioPayloadToB2OrD1({ env, audioDb, shard, caps, rawArticleI
 }
 
 // ---------------------------------------------------------------------------
+// Meta Graph API Auto-Publisher (Facebook Page + Instagram Business)
+// ---------------------------------------------------------------------------
+async function autoPublishToMeta(env, db, article, origin) {
+  const token = String(env?.META_PAGE_ACCESS_TOKEN || '').trim();
+  const pageId = String(env?.META_PAGE_ID || '').trim();
+  const igUserId = String(env?.META_IG_USER_ID || '').trim();
+  if (!token || (!pageId && !igUserId) || !article || article.status !== 'published') {
+    return null;
+  }
+
+  try {
+    await db.prepare(`CREATE TABLE IF NOT EXISTS social_post_log (
+      article_id TEXT PRIMARY KEY,
+      fb_post_id TEXT DEFAULT '',
+      ig_media_id TEXT DEFAULT '',
+      status TEXT DEFAULT '',
+      error TEXT DEFAULT '',
+      posted_at TEXT NOT NULL
+    )`).run();
+
+    const existing = await db.prepare('SELECT status, fb_post_id, ig_media_id FROM social_post_log WHERE article_id = ?')
+      .bind(String(article.id))
+      .first()
+      .catch(() => null);
+    if (existing?.status === 'done') {
+      return { skipped: true, reason: 'already_posted' };
+    }
+
+    const baseOrigin = String(origin || 'https://publicspark.in').replace(/\/+$/, '');
+    const articleUrl = `${baseOrigin}/article/${encodeURIComponent(article.slug || article.id)}`;
+    const title = String(article.title || '').trim();
+    const summary = String(article.summary || '').trim().slice(0, 220);
+    const catTag = String(article.category || 'News').replace(/[^a-zA-Z0-9\u0900-\u097F]/g, '') || 'News';
+    const caption = `${title}${summary ? `\n\n${summary}` : ''}\n\nRead full report: ${articleUrl}\n\n#PublicSpark #News #${catTag}`;
+
+    let fbPostId = existing?.fb_post_id || '';
+    let igMediaId = existing?.ig_media_id || '';
+    const errors = [];
+
+    if (pageId && !fbPostId) {
+      try {
+        const fbRes = await fetch(`https://graph.facebook.com/v21.0/${encodeURIComponent(pageId)}/feed`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(12000),
+          body: JSON.stringify({
+            message: caption,
+            link: articleUrl,
+            access_token: token
+          })
+        });
+        const fbData = await fbRes.json().catch(() => ({}));
+        if (fbRes.ok && fbData?.id) {
+          fbPostId = String(fbData.id);
+        } else {
+          errors.push(`FB: ${fbData?.error?.message || `HTTP ${fbRes.status}`}`);
+        }
+      } catch (fbErr) {
+        errors.push(`FB: ${fbErr?.message || 'Request failed'}`);
+      }
+    }
+
+    const rawImg = String(article.featured_image || article.image || '').trim();
+    const imageUrl = rawImg && !rawImg.startsWith('data:')
+      ? (rawImg.startsWith('http') ? rawImg : `${baseOrigin}${rawImg.startsWith('/') ? '' : '/'}${rawImg}`)
+      : '';
+
+    if (igUserId && !igMediaId && imageUrl) {
+      try {
+        const containerRes = await fetch(`https://graph.facebook.com/v21.0/${encodeURIComponent(igUserId)}/media`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(12000),
+          body: JSON.stringify({
+            image_url: imageUrl,
+            caption,
+            access_token: token
+          })
+        });
+        const containerData = await containerRes.json().catch(() => ({}));
+        if (!containerRes.ok || !containerData?.id) {
+          errors.push(`IG Container: ${containerData?.error?.message || `HTTP ${containerRes.status}`}`);
+        } else {
+          const pubRes = await fetch(`https://graph.facebook.com/v21.0/${encodeURIComponent(igUserId)}/media_publish`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: AbortSignal.timeout(12000),
+            body: JSON.stringify({
+              creation_id: containerData.id,
+              access_token: token
+            })
+          });
+          const pubData = await pubRes.json().catch(() => ({}));
+          if (pubRes.ok && pubData?.id) {
+            igMediaId = String(pubData.id);
+          } else {
+            errors.push(`IG Publish: ${pubData?.error?.message || `HTTP ${pubRes.status}`}`);
+          }
+        }
+      } catch (igErr) {
+        errors.push(`IG: ${igErr?.message || 'Request failed'}`);
+      }
+    }
+
+    const finalStatus = errors.length === 0 ? 'done' : ((fbPostId || igMediaId) ? 'partial' : 'error');
+    await db.prepare(
+      `INSERT OR REPLACE INTO social_post_log (article_id, fb_post_id, ig_media_id, status, error, posted_at)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    ).bind(
+      String(article.id),
+      fbPostId,
+      igMediaId,
+      finalStatus,
+      errors.join(' | ').slice(0, 500),
+      new Date().toISOString()
+    ).run();
+
+    return { fbPostId, igMediaId, status: finalStatus, errors };
+  } catch (_e) {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Main Request Router
 // ---------------------------------------------------------------------------
 export async function onRequest(context) {
@@ -1738,7 +1862,29 @@ async function handleApiRequest(request, env, context = null) {
       )) {
         await purgeArticleSatelliteCaches(db, article.id, env);
       }
+      if (article.status === 'published') {
+        const metaTask = autoPublishToMeta(env, db, article, url.origin).catch(() => {});
+        if (typeof context.waitUntil === 'function') {
+          context.waitUntil(metaTask);
+        } else {
+          await metaTask;
+        }
+      }
       return jsonResponse({ success: true, article });
+    }
+
+    // 2B. GET /api/admin/social-posts (Meta Auto-Post Log)
+    if (request.method === 'GET' && path === '/api/admin/social-posts') {
+      const session = await getAuthSession(request, env);
+      if (!session || !['admin', 'developer'].includes(session.role)) {
+        return jsonResponse({ success: false, error: 'Unauthorized' }, 401);
+      }
+      try {
+        const { results } = await db.prepare('SELECT * FROM social_post_log ORDER BY posted_at DESC LIMIT 50').all();
+        return jsonResponse({ success: true, posts: results || [] });
+      } catch (_e) {
+        return jsonResponse({ success: true, posts: [] });
+      }
     }
 
     // 3. POST /api/articles/delete

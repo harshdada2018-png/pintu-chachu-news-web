@@ -49,7 +49,7 @@ export async function compressImageToWebP(file, maxKB = 200, maxWidth = 1200) {
         ctx.drawImage(drawable, 0, 0, canvas.width, canvas.height);
 
         let quality = 0.85;
-        let mimeType = 'image/webp';
+        let mimeType = 'image/jpeg';
         const attemptCompression = () => {
           canvas.toBlob(
             (blob) => {
