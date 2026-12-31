@@ -197,6 +197,11 @@ export async function onRequestGet({ request, env, params }) {
         el.setAttribute('content', 'article');
       }
     })
+    .on('meta[property="og:url"]', {
+      element(el) {
+        el.setAttribute('content', canonicalUrl);
+      }
+    })
     .on('meta[property="og:image"]', {
       element(el) {
         el.setAttribute('content', imageUrl);
@@ -220,8 +225,7 @@ export async function onRequestGet({ request, env, params }) {
     .on('head', {
       element(el) {
         el.append(
-          `\n    <meta property="og:url" content="${escapeAttr(canonicalUrl)}" />\n` +
-          `    <meta property="og:locale" content="${escapeAttr(activeLang)}" />\n` +
+          `\n    <meta property="og:locale" content="${escapeAttr(activeLang)}" />\n` +
           `    ${hreflangLinks}\n` +
           `    <meta property="article:published_time" content="${escapeAttr(publishedIso)}" />\n` +
           `    <meta property="article:modified_time" content="${escapeAttr(modifiedIso)}" />\n` +
