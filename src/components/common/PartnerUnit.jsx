@@ -222,6 +222,13 @@ export default function PartnerUnit({ position = 'in_article', className = '', c
     };
   }, [activeDecision, position]);
 
+  const resolveSponsorHref = (rawUrl) => {
+    const clean = String(rawUrl || '').trim();
+    if (!clean) return '#';
+    if (/^(https?:\/\/|mailto:|tel:|#|\/)/i.test(clean)) return clean;
+    return `https://${clean}`;
+  };
+
   const handleSponsorClick = () => {
     if (activeDecision?.campaignId) {
       trackAdClick(activeDecision.campaignId, position);
@@ -335,7 +342,7 @@ export default function PartnerUnit({ position = 'in_article', className = '', c
       {activeDecision.action === 'sponsor' ? (
         activeDecision.bannerUrl ? (
           <a
-            href={activeDecision.targetUrl || '#'}
+            href={resolveSponsorHref(activeDecision.targetUrl)}
             target="_blank"
             rel="noopener noreferrer"
             onClick={handleSponsorClick}
@@ -364,9 +371,9 @@ export default function PartnerUnit({ position = 'in_article', className = '', c
               loading="lazy"
               style={{
                 display: 'block',
+                width: '100%',
                 maxWidth: '100%',
                 maxHeight: slotGuard.maxHeight,
-                width: 'auto',
                 height: 'auto',
                 objectFit: 'contain',
                 margin: '0 auto'

@@ -159,13 +159,13 @@ export const SLOT_DIMENSION_GUARDS = {
     description: 'Header Broadsheet Banner — clamped to max 100px desktop / 110px mobile.'
   },
   in_article: {
-    recommended: '300×250',
-    aspectRatio: '6:5',
-    desktopMaxHeight: 280,
-    mobileMaxHeight: 280,
-    recommendedBadge: '300×250 / 336×280 Medium Rectangle (6:5)',
-    mobileBadge: '300×250 In-Story (6:5)',
-    description: 'In-Article Native Unit — clamped to max 280px to protect reading flow.'
+    recommended: '728×300 / 336×280',
+    aspectRatio: '16:9',
+    desktopMaxHeight: 420,
+    mobileMaxHeight: 340,
+    recommendedBadge: '728×300 / Fluid In-Article',
+    mobileBadge: '320×250 / Fluid In-Story',
+    description: 'In-Article Native Unit — clamped to max 420px desktop / 340px mobile.'
   },
   sidebar: {
     recommended: '300×600',
@@ -179,11 +179,11 @@ export const SLOT_DIMENSION_GUARDS = {
   home_feed: {
     recommended: '728×90',
     aspectRatio: '8:1',
-    desktopMaxHeight: 120,
-    mobileMaxHeight: 110,
-    recommendedBadge: '728×90 / 970×90 Leaderboard (8:1)',
-    mobileBadge: '320×100 Feed Banner (3.2:1)',
-    description: 'Homepage Feed Unit — clamped to max 120px desktop / 110px mobile.'
+    desktopMaxHeight: 180,
+    mobileMaxHeight: 150,
+    recommendedBadge: '728×90 / 970×180 Leaderboard',
+    mobileBadge: '320×150 Feed Banner',
+    description: 'Homepage Feed Unit — clamped to max 180px desktop / 150px mobile.'
   },
   footer: {
     recommended: '728×90',
