@@ -3399,14 +3399,30 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
       const hiShard = getAudioDb(env, 'hi');
       const enShard = getAudioDb(env, 'en');
 
-      const [hiRow, enRow, trHi, trEn, hiErr, enErr] = await Promise.all([
+      const [hiFullRow, enFullRow, hiPartStats, enPartStats, trHi, trEn, hiErr, enErr] = await Promise.all([
         hiShard.audioDb.prepare('SELECT size_bytes, mime_type, created_at FROM audio_cache WHERE cache_key = ?').bind(`${rawArtId}_hi_full_story`).first().catch(() => null),
         enShard.audioDb.prepare('SELECT size_bytes, mime_type, created_at FROM audio_cache WHERE cache_key = ?').bind(`${rawArtId}_en_full_story`).first().catch(() => null),
+        hiShard.audioDb.prepare("SELECT COUNT(*) as partsCount, COALESCE(SUM(size_bytes), 0) as totalBytes, MIN(mime_type) as mime_type, MAX(created_at) as created_at FROM audio_cache WHERE cache_key LIKE ? AND cache_key NOT LIKE '%::%'").bind(`${rawArtId}_hi_part_%`).first().catch(() => null),
+        enShard.audioDb.prepare("SELECT COUNT(*) as partsCount, COALESCE(SUM(size_bytes), 0) as totalBytes, MIN(mime_type) as mime_type, MAX(created_at) as created_at FROM audio_cache WHERE cache_key LIKE ? AND cache_key NOT LIKE '%::%'").bind(`${rawArtId}_en_part_%`).first().catch(() => null),
         db.prepare('SELECT status FROM translations WHERE cache_key = ?').bind(`${rawArtId}:hi`).first().catch(() => null),
         db.prepare('SELECT status FROM translations WHERE cache_key = ?').bind(`${rawArtId}:en`).first().catch(() => null),
         getKv(db, `tts_err_${rawArtId}_hi_full_story`, null),
         getKv(db, `tts_err_${rawArtId}_en_full_story`, null)
       ]);
+      const hiRow = hiFullRow || (Number(hiPartStats?.partsCount || 0) > 0 ? {
+        size_bytes: Number(hiPartStats.totalBytes || 0),
+        mime_type: hiPartStats.mime_type || 'audio/mpeg',
+        created_at: hiPartStats.created_at,
+        cacheKey: `${rawArtId}_hi_part_0`,
+        partsCount: Number(hiPartStats.partsCount || 0)
+      } : null);
+      const enRow = enFullRow || (Number(enPartStats?.partsCount || 0) > 0 ? {
+        size_bytes: Number(enPartStats.totalBytes || 0),
+        mime_type: enPartStats.mime_type || 'audio/mpeg',
+        created_at: enPartStats.created_at,
+        cacheKey: `${rawArtId}_en_part_0`,
+        partsCount: Number(enPartStats.partsCount || 0)
+      } : null);
       const freshErr = (e) => (e && e.at && (Date.now() - e.at < 300000)) ? e : null;
       const hiFreshErr = freshErr(hiErr);
       const enFreshErr = freshErr(enErr);
@@ -3421,7 +3437,8 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
           mimeType: hiRow.mime_type || 'audio/wav',
           createdAt: hiRow.created_at,
           shard: hiShard.shard,
-          audioUrl: `/api/tts/audio/${encodeURIComponent(`${rawArtId}_hi_full_story`)}?v=${encodeURIComponent(hiRow.created_at || '')}`
+          partsCount: hiRow.partsCount || 1,
+          audioUrl: `/api/tts/audio/${encodeURIComponent(hiRow.cacheKey || `${rawArtId}_hi_full_story`)}?v=${encodeURIComponent(hiRow.created_at || '')}`
         } : { cached: false, shard: hiShard.shard, ...(hiFreshErr ? { error: hiFreshErr.error, quotaExhausted: hiFreshErr.quotaExhausted } : {}) },
         en: enRow ? {
           cached: true,
@@ -3429,7 +3446,8 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
           mimeType: enRow.mime_type || 'audio/wav',
           createdAt: enRow.created_at,
           shard: enShard.shard,
-          audioUrl: `/api/tts/audio/${encodeURIComponent(`${rawArtId}_en_full_story`)}?v=${encodeURIComponent(enRow.created_at || '')}`
+          partsCount: enRow.partsCount || 1,
+          audioUrl: `/api/tts/audio/${encodeURIComponent(enRow.cacheKey || `${rawArtId}_en_full_story`)}?v=${encodeURIComponent(enRow.created_at || '')}`
         } : { cached: false, shard: enShard.shard, ...(enFreshErr ? { error: enFreshErr.error, quotaExhausted: enFreshErr.quotaExhausted } : {}) },
         translations: { hiCached: trHi?.status === 'done', enCached: trEn?.status === 'done' }
       });

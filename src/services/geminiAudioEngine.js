@@ -14,6 +14,8 @@ let activeSessionId = 0;
 let isPausedByUser = false;
 const sessionAudioUrlCache = new Map();
 const MAX_SESSION_AUDIO_CACHE = 30;
+const inFlightPartPromises = new Map();
+const activeBackgroundWarmers = new Set();
 
 function readSessionAudioUrl(key) {
   return sessionAudioUrlCache.get(key) || null;
@@ -202,12 +204,38 @@ export async function playTwoStageAudio({
     if (cachedPartUrl) {
       return Promise.resolve({ audio_url: cachedPartUrl, status: 'done', isCached: true });
     }
-    return fetchTtsClip({
+    if (inFlightPartPromises.has(partKey)) {
+      return inFlightPartPromises.get(partKey);
+    }
+    const p = fetchTtsClip({
       article_id: articleId,
       lang: baseLang,
       clip_type: `part_${idx}`,
       text: speechChunks[idx]
-    }, 90000);
+    }, 90000).then((res) => {
+      if (res && res.audio_url) saveSessionAudioUrl(partKey, res.audio_url);
+      return res;
+    }).finally(() => {
+      inFlightPartPromises.delete(partKey);
+    });
+    inFlightPartPromises.set(partKey, p);
+    return p;
+  };
+
+  const ensureRemainingPartsCached = () => {
+    const warmKey = `${articleId || 'general'}_${baseLang}`;
+    if (activeBackgroundWarmers.has(warmKey) || speechChunks.length <= 1) return;
+    activeBackgroundWarmers.add(warmKey);
+    (async () => {
+      try {
+        for (let i = 1; i < speechChunks.length; i++) {
+          const res = await fetchChunkAudio(i);
+          if (!res || !res.audio_url || res.status === 'quota_exhausted') break;
+        }
+      } finally {
+        activeBackgroundWarmers.delete(warmKey);
+      }
+    })();
   };
 
   const cachedUrl = readSessionAudioUrl(fullStoryKey);
@@ -260,6 +288,9 @@ export async function playTwoStageAudio({
 
     if (prefetchIdx >= 0 && prefetchIdx < speechChunks.length) {
       nextChunkPromise = fetchChunkAudio(prefetchIdx);
+      if (chunkMode && prefetchIdx === 1) {
+        ensureRemainingPartsCached();
+      }
     } else {
       nextChunkPromise = null;
     }
