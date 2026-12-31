@@ -2700,6 +2700,7 @@ export default function App() {
           <ConfidentialTipModal
             isOpen={isTipModalOpen}
             onClose={() => setIsTipModalOpen(false)}
+            currentLanguage={currentLanguage}
           />
         )}
       </Suspense>

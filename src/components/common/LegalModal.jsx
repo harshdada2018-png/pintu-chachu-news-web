@@ -1,13 +1,103 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { ArrowLeft, Scale, Trash2, CheckCircle2, Volume2, ShieldCheck, ExternalLink, HelpCircle, Megaphone, FileText } from 'lucide-react';
+import { t } from '../../services/uiTranslations';
+import { translateText } from '../../services/translationService';
 
-export default function LegalModal({ isOpen, onClose, initialTab = 'terms', onOpenGrievance }) {
+const LEGAL_CACHE_PREFIX = 'ps_legal_v2_';
+
+function collectTranslatableTextNodes(rootEl) {
+  if (!rootEl) return [];
+  const nodes = [];
+  const walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      const parentTag = node.parentElement?.tagName;
+      if (parentTag === 'SCRIPT' || parentTag === 'STYLE') return NodeFilter.FILTER_REJECT;
+      const trimmed = String(node.nodeValue || '').replace(/\s+/g, ' ').trim();
+      if (!trimmed || /^[\d\s.,:%/+-]+$/.test(trimmed)) return NodeFilter.FILTER_REJECT;
+      return NodeFilter.FILTER_ACCEPT;
+    }
+  });
+  let current;
+  while ((current = walker.nextNode())) {
+    nodes.push(current);
+  }
+  return nodes;
+}
+
+export default function LegalModal({ isOpen, onClose, initialTab = 'terms', currentLanguage = 'hi', onOpenGrievance }) {
   const [activeTab, setActiveTab] = useState(initialTab);
   const [clearedStatus, setClearedStatus] = useState(false);
+  const [isTranslatingDoc, setIsTranslatingDoc] = useState(false);
+  const docContainerRef = useRef(null);
 
   useEffect(() => {
     if (initialTab) setActiveTab(initialTab);
   }, [initialTab]);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const lang = String(currentLanguage || 'hi').toLowerCase();
+    if (lang === 'hi') {
+      setIsTranslatingDoc(false);
+      return undefined;
+    }
+
+    const container = docContainerRef.current;
+    if (!container) return undefined;
+
+    const textNodes = collectTranslatableTextNodes(container);
+    if (textNodes.length === 0) return undefined;
+
+    const cacheKey = `${LEGAL_CACHE_PREFIX}${activeTab}_${lang}`;
+    try {
+      const cachedRaw = localStorage.getItem(cacheKey);
+      if (cachedRaw) {
+        const cachedArr = JSON.parse(cachedRaw);
+        if (Array.isArray(cachedArr) && cachedArr.length === textNodes.length) {
+          textNodes.forEach((node, idx) => {
+            if (cachedArr[idx]) node.nodeValue = cachedArr[idx];
+          });
+          setIsTranslatingDoc(false);
+          return undefined;
+        }
+      }
+    } catch (_e) {}
+
+    let cancelled = false;
+    setIsTranslatingDoc(true);
+
+    (async () => {
+      try {
+        const sourceLines = textNodes.map(n => String(n.nodeValue || '').replace(/\s+/g, ' ').trim());
+        const batchSize = 20;
+        const translatedAll = [];
+        for (let i = 0; i < sourceLines.length; i += batchSize) {
+          const slice = sourceLines.slice(i, i + batchSize);
+          const joined = slice.join('\n');
+          const translated = await translateText(joined, lang, 'hi');
+          const parts = String(translated || '').split('\n');
+          for (let j = 0; j < slice.length; j++) {
+            translatedAll.push((parts[j] || '').trim() || slice[j]);
+          }
+        }
+        if (cancelled) return;
+        textNodes.forEach((node, idx) => {
+          if (translatedAll[idx]) node.nodeValue = translatedAll[idx];
+        });
+        try {
+          localStorage.setItem(cacheKey, JSON.stringify(translatedAll));
+        } catch (_e) {}
+      } catch (err) {
+        console.warn('[LegalModal Translation Fallback]:', err?.message || err);
+      } finally {
+        if (!cancelled) setIsTranslatingDoc(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, activeTab, currentLanguage]);
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -43,26 +133,15 @@ export default function LegalModal({ isOpen, onClose, initialTab = 'terms', onOp
   if (!isOpen) return null;
 
   const docTitles = {
-    terms: 'सेवा की शर्तें (Terms of Use)',
-    privacy: 'गोपनीयता नीति (Privacy Policy)',
-    cookies: 'डेटा नियंत्रण व कुकी प्राथमिकताएं (Do Not Sell My Info)',
-    accessibility: 'डिजिटल सुलभता कथन व सहायता (Accessibility)',
-    advertise: 'हमारे साथ विज्ञापन दें (Advertise With Us)',
-    ethics: 'संपादकीय आचार संहिता व तथ्य-जांच (Ethics Code)',
-    contact: 'शिकायत निवारण अधिकारी (IT Rules 2021 Level-I)',
-    disclaimer: 'बाहरी लिंक्स व सुरक्षित आश्रय (Safe Harbor)'
+    terms: t('legalDocTerms', currentLanguage),
+    privacy: t('legalDocPrivacy', currentLanguage),
+    cookies: t('legalDocCookies', currentLanguage),
+    accessibility: t('legalDocAccessibility', currentLanguage),
+    advertise: t('legalDocAdvertise', currentLanguage),
+    ethics: t('legalDocEthics', currentLanguage),
+    contact: t('legalDocContact', currentLanguage),
+    disclaimer: t('legalDocDisclaimer', currentLanguage)
   };
-
-  const allTabs = [
-    { key: 'terms', label: 'सेवा की शर्तें' },
-    { key: 'privacy', label: 'गोपनीयता नीति' },
-    { key: 'cookies', label: 'डेटा व कुकी नियंत्रण' },
-    { key: 'accessibility', label: 'सुलभता व सहायता' },
-    { key: 'advertise', label: 'विज्ञापन दें' },
-    { key: 'ethics', label: 'आचार संहिता' },
-    { key: 'contact', label: 'शिकायत निवारण' },
-    { key: 'disclaimer', label: 'सुरक्षित आश्रय' }
-  ];
 
   return (
     <div 
@@ -76,23 +155,26 @@ export default function LegalModal({ isOpen, onClose, initialTab = 'terms', onOp
         <div className="legal-portal-topbar-left">
           <img src="/logo.png" alt="Public Spark Logo" className="legal-portal-logo" />
           <div className="legal-portal-topbar-divider"></div>
-          <span className="legal-portal-doc-title">{docTitles[activeTab] || 'विधिक प्रलेख'}</span>
+          <span className="legal-portal-doc-title">{docTitles[activeTab] || t('legalDocumentFallback', currentLanguage)}</span>
+          {isTranslatingDoc && (
+            <span style={{ fontSize: '0.75rem', color: 'var(--text-subtle)', marginLeft: '0.5rem' }}>...</span>
+          )}
         </div>
 
         <button 
           onClick={onClose}
           className="legal-portal-close-btn"
-          title="मुख्य समाचार पर लौटें (Return to Newsroom - ESC)"
+          title={`${t('returnToNewsroom', currentLanguage)} (ESC)`}
           aria-label="Close Legal Portal"
         >
           <ArrowLeft size={16} />
-          <span>मुख्य समाचार पर लौटें <span className="hide-on-mobile">(ESC)</span></span>
+          <span>{t('returnToNewsroom', currentLanguage)} <span className="hide-on-mobile">(ESC)</span></span>
         </button>
       </header>
 
       {/* Centered Microsoft-Grade Reading Canvas (Zero Sidebar Clutter) */}
       <main className="legal-portal-content">
-        <div className="legal-portal-doc-container">
+        <div ref={docContainerRef} key={`${activeTab}_${currentLanguage}`} className="legal-portal-doc-container">
 
           {/* 1. SEVA KI SHARTEIN (TERMS OF USE) */}
           {activeTab === 'terms' && (

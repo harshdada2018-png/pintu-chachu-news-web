@@ -246,7 +246,7 @@ export default function GrievanceModal({
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                     <Scale size={16} color="var(--accent-indigo)" />
                     <span style={{ fontWeight: '800', fontSize: '0.825rem', color: 'var(--text-main)' }}>
-                      View Statutory Media Laws & Sections (कानूनी धाराएं व नियम)
+                      {t('viewStatutoryLaws', currentLanguage)}
                     </span>
                   </div>
                   {showLegalSections ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
@@ -292,7 +292,7 @@ export default function GrievanceModal({
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.85rem' }}>
                 <div className="grievance-field-group">
                   <label htmlFor="complainant_name" className="grievance-label">
-                    Full Legal Name (पूरा नाम) <span style={{ color: 'var(--accent-crimson)' }}>*</span>
+                    {t('fullLegalName', currentLanguage)} <span style={{ color: 'var(--accent-crimson)' }}>*</span>
                   </label>
                   <input
                     type="text"
@@ -308,7 +308,7 @@ export default function GrievanceModal({
 
                 <div className="grievance-field-group">
                   <label htmlFor="complainant_email" className="grievance-label">
-                    Email Address (ईमेल) <span style={{ color: 'var(--accent-crimson)' }}>*</span>
+                    {t('emailAddressLabel', currentLanguage)} <span style={{ color: 'var(--accent-crimson)' }}>*</span>
                   </label>
                   <input
                     type="email"
@@ -326,7 +326,7 @@ export default function GrievanceModal({
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.85rem' }}>
                 <div className="grievance-field-group">
                   <label htmlFor="complainant_phone" className="grievance-label">
-                    Mobile / Phone Number (फ़ोन नंबर)
+                    {t('mobilePhoneLabel', currentLanguage)}
                   </label>
                   <input
                     type="tel"
@@ -341,7 +341,7 @@ export default function GrievanceModal({
 
                 <div className="grievance-field-group">
                   <label htmlFor="category" className="grievance-label">
-                    Grievance Category (शिकायत का प्रकार) <span style={{ color: 'var(--accent-crimson)' }}>*</span>
+                    {t('grievanceCategoryLabel', currentLanguage)} <span style={{ color: 'var(--accent-crimson)' }}>*</span>
                   </label>
                   <select
                     id="category"
@@ -351,14 +351,14 @@ export default function GrievanceModal({
                     required
                     className="grievance-select"
                   >
-                    <option value="">-- Select Statutory Category --</option>
-                    <option value="Factual Inaccuracy / Misleading Data">Factual Inaccuracy / Misleading Data (तथ्यों की गलती)</option>
-                    <option value="Defamation / Reputation Harm">Defamation / Unsubstantiated Allegation (मानहानि)</option>
-                    <option value="Breach of Personal Privacy">Breach of Personal Privacy (व्यक्तिगत निजता का उल्लंघन)</option>
-                    <option value="Hate Speech / Public Harmony">Hate Speech / Public Disharmony (भड़काऊ सामग्री)</option>
-                    <option value="POCSO / Identity Disclosure">POCSO / Minor Identity Protection Violation (नाबालिग पहचान)</option>
-                    <option value="Copyright / IP Infringement">Copyright / Media Plagiarism (कॉपीराइट उल्लंघन)</option>
-                    <option value="Other Press Council Code Breach">Other PCI Code of Ethics Violation (अन्य आचार संहिता उल्लंघन)</option>
+                    <option value="">{t('selectStatutoryCategory', currentLanguage)}</option>
+                    <option value="Factual Inaccuracy / Misleading Data">{t('catFactualInaccuracy', currentLanguage)}</option>
+                    <option value="Defamation / Reputation Harm">{t('catDefamation', currentLanguage)}</option>
+                    <option value="Breach of Personal Privacy">{t('catPrivacyBreach', currentLanguage)}</option>
+                    <option value="Hate Speech / Public Harmony">{t('catHateSpeech', currentLanguage)}</option>
+                    <option value="POCSO / Identity Disclosure">{t('catPocso', currentLanguage)}</option>
+                    <option value="Copyright / IP Infringement">{t('catCopyright', currentLanguage)}</option>
+                    <option value="Other Press Council Code Breach">{t('catOtherPci', currentLanguage)}</option>
                   </select>
                 </div>
               </div>
@@ -366,7 +366,7 @@ export default function GrievanceModal({
               {/* Article Link / Title Reference */}
               <div className="grievance-field-group">
                 <label htmlFor="article_title" className="grievance-label">
-                  Referenced Article / Story (संबंधित समाचार का शीर्षक या लिंक)
+                  {t('referencedArticleLabel', currentLanguage)}
                 </label>
                 <input
                   type="text"
@@ -382,7 +382,7 @@ export default function GrievanceModal({
               {/* Detailed Grounds & Objections */}
               <div className="grievance-field-group">
                 <label htmlFor="description" className="grievance-label">
-                  Specific Objections & Grounds (विस्तृत शिकायत व आपत्ति) <span style={{ color: 'var(--accent-crimson)' }}>*</span>
+                  {t('specificObjectionsLabel', currentLanguage)} <span style={{ color: 'var(--accent-crimson)' }}>*</span>
                 </label>
                 <textarea
                   id="description"

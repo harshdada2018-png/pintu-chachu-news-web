@@ -3,27 +3,28 @@ import {
   X, ShieldCheck, EyeOff, Send, Search, Copy, Check,
   AlertCircle, CheckCircle2, FileText, Lock
 } from 'lucide-react';
+import { t } from '../../services/uiTranslations';
 
 const TIP_CATEGORIES = [
-  { id: 'corruption', label: 'भ्रष्टाचार / रिश्वतखोरी (Corruption)' },
-  { id: 'crime', label: 'अपराध / क्राइम सूचना (Crime)' },
-  { id: 'scam', label: 'घोटाला / धोखाधड़ी (Scam / Fraud)' },
-  { id: 'public_issue', label: 'जनसमस्या / प्रशासनिक लापरवाही (Public Issue)' },
-  { id: 'other', label: 'अन्य गोपनीय सूचना (Other)' }
+  { id: 'corruption', key: 'tipCatCorruption' },
+  { id: 'crime', key: 'tipCatCrime' },
+  { id: 'scam', key: 'tipCatScam' },
+  { id: 'public_issue', key: 'tipCatPublicIssue' },
+  { id: 'other', key: 'tipCatOther' }
 ];
 
 const STATUS_LABELS = {
-  pending_review: { label: 'समीक्षा प्रतीक्षारत (Pending Review)', tone: 'neutral' },
-  under_investigation: { label: 'संपादकीय जांच जारी है (Under Investigation)', tone: 'crimson' },
-  verified_published: { label: 'सत्यापित एवं प्रकाशित (Verified & Published)', tone: 'dark' },
-  dismissed: { label: 'प्रकरण बंद (Closed / Unverified)', tone: 'neutral' }
+  pending_review: { key: 'tipStatusPending', tone: 'neutral' },
+  under_investigation: { key: 'tipStatusInvestigation', tone: 'crimson' },
+  verified_published: { key: 'tipStatusVerified', tone: 'dark' },
+  dismissed: { key: 'tipStatusDismissed', tone: 'neutral' }
 };
 
 /**
  * PublicSpark Sovereign Anonymous Whistleblower & Confidential Tip Modal (Task 43 Subtopic B)
  * Zero-trace crime/corruption reporting form with Tracking ID receipt & anonymous status checker.
  */
-export default function ConfidentialTipModal({ isOpen, onClose }) {
+export default function ConfidentialTipModal({ isOpen, onClose, currentLanguage = 'hi' }) {
   const [activeTab, setActiveTab] = useState('submit'); // 'submit' | 'status'
 
   // Submission Form State
@@ -77,11 +78,11 @@ export default function ConfidentialTipModal({ isOpen, onClose }) {
     setSubmitError('');
 
     if (title.trim().length < 5) {
-      setSubmitError('कृपया विषय/शीर्षक कम से कम 5 अक्षरों में लिखें।');
+      setSubmitError(t('tipErrTitleMin', currentLanguage));
       return;
     }
     if (details.trim().length < 20) {
-      setSubmitError('कृपया पूरी जानकारी कम से कम 20 अक्षरों में विस्तार से लिखें।');
+      setSubmitError(t('tipErrDetailsMin', currentLanguage));
       return;
     }
 
@@ -106,10 +107,10 @@ export default function ConfidentialTipModal({ isOpen, onClose }) {
         setReceipt(data);
         setLookupId(data.trackingId);
       } else {
-        setSubmitError(data.error || 'सूचना भेजने में समस्या आई। कृपया पुनः प्रयास करें।');
+        setSubmitError(data.error || t('tipErrSubmitFailed', currentLanguage));
       }
     } catch (_err) {
-      setSubmitError('नेटवर्क त्रुटि: सर्वर से संपर्क नहीं हो सका।');
+      setSubmitError(t('tipErrNetworkSubmit', currentLanguage));
     } finally {
       setSubmitting(false);
     }
@@ -119,7 +120,7 @@ export default function ConfidentialTipModal({ isOpen, onClose }) {
     e.preventDefault();
     const cleaned = lookupId.trim().toUpperCase();
     if (!cleaned) {
-      setLookupError('कृपया अपनी Tracking ID दर्ज करें (जैसे: TIP-4829-A1B2)।');
+      setLookupError(t('tipErrTrackingReq', currentLanguage));
       return;
     }
     setLookupError('');
@@ -131,10 +132,10 @@ export default function ConfidentialTipModal({ isOpen, onClose }) {
       if (res.ok && data.success) {
         setLookupResult(data);
       } else {
-        setLookupError(data.error || 'इस Tracking ID से कोई सूचना नहीं मिली।');
+        setLookupError(data.error || t('tipErrTrackingNotFound', currentLanguage));
       }
     } catch (_err) {
-      setLookupError('नेटवर्क त्रुटि: स्थिति जांचने में समस्या आई।');
+      setLookupError(t('tipErrLookupNetwork', currentLanguage));
     } finally {
       setLookupLoading(false);
     }
@@ -217,10 +218,10 @@ export default function ConfidentialTipModal({ isOpen, onClose }) {
             <EyeOff size={20} color="var(--accent-crimson)" style={{ flexShrink: 0 }} />
             <div>
               <h2 style={{ margin: 0, fontSize: '1.1rem', fontWeight: '900', color: 'var(--text-main)' }}>
-                गुप्त सूचना केंद्र (Confidential News Tip)
+                {t('tipModalTitle', currentLanguage)}
               </h2>
               <span style={{ fontSize: '0.75rem', color: 'var(--text-subtle)' }}>
-                अपराध, भ्रष्टाचार या जनहित की सूचना बिना पहचान बताए भेजें
+                {t('tipModalSubtitle', currentLanguage)}
               </span>
             </div>
           </div>
@@ -274,7 +275,7 @@ export default function ConfidentialTipModal({ isOpen, onClose }) {
             }}
           >
             <FileText size={15} />
-            <span>पूरी जानकारी भेजें</span>
+            <span>{t('tipTabSubmit', currentLanguage)}</span>
           </button>
           <button
             type="button"
@@ -295,7 +296,7 @@ export default function ConfidentialTipModal({ isOpen, onClose }) {
             }}
           >
             <Search size={15} />
-            <span>जांच की स्थिति देखें</span>
+            <span>{t('tipTabStatus', currentLanguage)}</span>
           </button>
         </div>
 
@@ -316,7 +317,7 @@ export default function ConfidentialTipModal({ isOpen, onClose }) {
           }}>
             <ShieldCheck size={18} color="var(--accent-crimson)" style={{ flexShrink: 0, marginTop: '2px' }} />
             <div>
-              <strong>100% गुप्त एवं सुरक्षित (Zero-Trace Anonymity):</strong> आपकी पहचान, नाम, IP पता या डिवाइस की कोई भी जानकारी सर्वर पर सेव नहीं की जाती। यह जानकारी केवल मुख्य संपादक/एडमिन के सुरक्षित डेस्क तक जाती है। हमारी टीम पूरी जांच (Investigation) एवं तथ्य-पुष्टि के बाद ही खबर को सार्वजनिक करेगी।
+              {t('tipZeroTraceNotice', currentLanguage)}
             </div>
           </div>
 
@@ -341,7 +342,7 @@ export default function ConfidentialTipModal({ isOpen, onClose }) {
               )}
 
               <div>
-                <label htmlFor="tip-category" style={labelStyle}>विषय श्रेणी (Category) *</label>
+                <label htmlFor="tip-category" style={labelStyle}>{t('tipFieldCategory', currentLanguage)}</label>
                 <select
                   id="tip-category"
                   value={category}
@@ -349,19 +350,19 @@ export default function ConfidentialTipModal({ isOpen, onClose }) {
                   style={inputStyle}
                 >
                   {TIP_CATEGORIES.map(c => (
-                    <option key={c.id} value={c.id}>{c.label}</option>
+                    <option key={c.id} value={c.id}>{t(c.key, currentLanguage)}</option>
                   ))}
                 </select>
               </div>
 
               <div>
-                <label htmlFor="tip-title" style={labelStyle}>मुख्य विषय / शीर्षक (Subject / Title) *</label>
+                <label htmlFor="tip-title" style={labelStyle}>{t('tipFieldTitle', currentLanguage)}</label>
                 <input
                   id="tip-title"
                   type="text"
                   required
                   maxLength={200}
-                  placeholder="संक्षेप में बताएं मामला क्या है (कम से कम 5 अक्षर)"
+                  placeholder={t('tipFieldTitlePh', currentLanguage)}
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   style={inputStyle}
@@ -370,24 +371,24 @@ export default function ConfidentialTipModal({ isOpen, onClose }) {
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.85rem' }}>
                 <div style={{ minWidth: 0 }}>
-                  <label htmlFor="tip-location" style={labelStyle}>स्थान / शहर / जिला (Location)</label>
+                  <label htmlFor="tip-location" style={labelStyle}>{t('tipFieldLocation', currentLanguage)}</label>
                   <input
                     id="tip-location"
                     type="text"
                     maxLength={150}
-                    placeholder="जैसे: भोपाल, मध्य प्रदेश"
+                    placeholder={t('tipFieldLocationPh', currentLanguage)}
                     value={location}
                     onChange={(e) => setLocation(e.target.value)}
                     style={inputStyle}
                   />
                 </div>
                 <div style={{ minWidth: 0 }}>
-                  <label htmlFor="tip-date" style={labelStyle}>घटना की तारीख / समय (Incident Date)</label>
+                  <label htmlFor="tip-date" style={labelStyle}>{t('tipFieldDate', currentLanguage)}</label>
                   <input
                     id="tip-date"
                     type="text"
                     maxLength={50}
-                    placeholder="जैसे: 20 नवंबर 2026 या पिछले सप्ताह"
+                    placeholder={t('tipFieldDatePh', currentLanguage)}
                     value={incidentDate}
                     onChange={(e) => setIncidentDate(e.target.value)}
                     style={inputStyle}
@@ -396,12 +397,12 @@ export default function ConfidentialTipModal({ isOpen, onClose }) {
               </div>
 
               <div>
-                <label htmlFor="tip-entities" style={labelStyle}>शामिल विभाग / व्यक्ति / संस्था (Involved Department or Persons)</label>
+                <label htmlFor="tip-entities" style={labelStyle}>{t('tipFieldEntities', currentLanguage)}</label>
                 <input
                   id="tip-entities"
                   type="text"
                   maxLength={300}
-                  placeholder="किस विभाग, अधिकारी या संस्था से जुड़ा मामला है (वैकल्पिक)"
+                  placeholder={t('tipFieldEntitiesPh', currentLanguage)}
                   value={involvedEntities}
                   onChange={(e) => setInvolvedEntities(e.target.value)}
                   style={inputStyle}
@@ -411,7 +412,7 @@ export default function ConfidentialTipModal({ isOpen, onClose }) {
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
                   <label htmlFor="tip-details" style={{ ...labelStyle, marginBottom: 0 }}>
-                    पूरी जानकारी एवं विस्तृत विवरण (Complete Details) *
+                    {t('tipFieldDetails', currentLanguage)}
                   </label>
                   <span style={{ fontSize: '0.75rem', color: 'var(--text-subtle)' }}>
                     {details.length} / 8000
@@ -422,7 +423,7 @@ export default function ConfidentialTipModal({ isOpen, onClose }) {
                   required
                   rows={6}
                   maxLength={8000}
-                  placeholder="यहाँ पूरी बात विस्तार से लिखें — क्या हुआ, कब हुआ, कैसे हुआ और कौन-कौन से तथ्य या सबूत उपलब्ध हैं..."
+                  placeholder={t('tipFieldDetailsPh', currentLanguage)}
                   value={details}
                   onChange={(e) => setDetails(e.target.value)}
                   style={{ ...inputStyle, resize: 'vertical', minHeight: '140px', lineHeight: '1.6' }}
@@ -430,12 +431,12 @@ export default function ConfidentialTipModal({ isOpen, onClose }) {
               </div>
 
               <div>
-                <label htmlFor="tip-evidence" style={labelStyle}>सबूत / दस्तावेज़ लिंक (Evidence Link — Optional)</label>
+                <label htmlFor="tip-evidence" style={labelStyle}>{t('tipFieldEvidence', currentLanguage)}</label>
                 <input
                   id="tip-evidence"
                   type="url"
                   maxLength={500}
-                  placeholder="https://... (Google Drive, ImgBB फोटो या वीडियो लिंक यदि हो)"
+                  placeholder={t('tipFieldEvidencePh', currentLanguage)}
                   value={evidenceUrl}
                   onChange={(e) => setEvidenceUrl(e.target.value)}
                   style={inputStyle}
@@ -443,12 +444,12 @@ export default function ConfidentialTipModal({ isOpen, onClose }) {
               </div>
 
               <div>
-                <label htmlFor="tip-contact" style={labelStyle}>वैकल्पिक संपर्क (Optional Contact — न चाहें तो खाली छोड़ दें)</label>
+                <label htmlFor="tip-contact" style={labelStyle}>{t('tipFieldContact', currentLanguage)}</label>
                 <input
                   id="tip-contact"
                   type="text"
                   maxLength={150}
-                  placeholder="पूरी तरह वैकल्पिक: गुमनाम रहने के लिए इसे खाली छोड़ दें"
+                  placeholder={t('tipFieldContactPh', currentLanguage)}
                   value={optionalContact}
                   onChange={(e) => setOptionalContact(e.target.value)}
                   style={inputStyle}
@@ -470,7 +471,7 @@ export default function ConfidentialTipModal({ isOpen, onClose }) {
                     cursor: 'pointer'
                   }}
                 >
-                  रद्द करें
+                  {t('cancel', currentLanguage)}
                 </button>
                 <button
                   type="submit"
@@ -490,7 +491,7 @@ export default function ConfidentialTipModal({ isOpen, onClose }) {
                   }}
                 >
                   <Send size={16} />
-                  <span>{submitting ? 'सुरक्षित भेजा जा रहा है...' : 'गुप्त सूचना सुरक्षित भेजें'}</span>
+                  <span>{submitting ? t('tipSending', currentLanguage) : t('tipSubmitBtn', currentLanguage)}</span>
                 </button>
               </div>
             </form>
@@ -511,10 +512,10 @@ export default function ConfidentialTipModal({ isOpen, onClose }) {
                 <CheckCircle2 size={36} color="var(--accent-crimson)" />
               </div>
               <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: '900', color: 'var(--text-main)' }}>
-                आपकी सूचना सुरक्षित प्राप्त हो गई है
+                {t('tipSuccessTitle', currentLanguage)}
               </h3>
               <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-muted)', lineHeight: '1.6' }}>
-                आपकी पहचान पूरी तरह गोपनीय रखी गई है। इस गुप्त Tracking ID को संभाल कर रखें — इसकी मदद से आप बिना अपनी पहचान बताए जांच की प्रगति देख सकते हैं:
+                {t('tipSuccessDesc', currentLanguage)}
               </p>
 
               <div style={{
@@ -551,7 +552,7 @@ export default function ConfidentialTipModal({ isOpen, onClose }) {
                   }}
                 >
                   {copiedId ? <Check size={14} color="var(--accent-crimson)" /> : <Copy size={14} />}
-                  <span>{copiedId ? 'कॉपी हो गया' : 'ID कॉपी करें'}</span>
+                  <span>{copiedId ? t('idCopied', currentLanguage) : t('copyId', currentLanguage)}</span>
                 </button>
               </div>
 
@@ -570,7 +571,7 @@ export default function ConfidentialTipModal({ isOpen, onClose }) {
                     cursor: 'pointer'
                   }}
                 >
-                  स्टेटस जांचें
+                  {t('checkStatusBtn', currentLanguage)}
                 </button>
                 <button
                   type="button"
@@ -586,7 +587,7 @@ export default function ConfidentialTipModal({ isOpen, onClose }) {
                     cursor: 'pointer'
                   }}
                 >
-                  एक और सूचना भेजें
+                  {t('sendAnotherTip', currentLanguage)}
                 </button>
               </div>
             </div>
@@ -597,7 +598,7 @@ export default function ConfidentialTipModal({ isOpen, onClose }) {
               <form onSubmit={handleCheckStatus} style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap' }}>
                 <input
                   type="text"
-                  placeholder="Tracking ID दर्ज करें (जैसे: TIP-4829-A1B2)"
+                  placeholder={t('trackingIdPlaceholder', currentLanguage)}
                   value={lookupId}
                   onChange={(e) => setLookupId(e.target.value)}
                   style={{ ...inputStyle, flex: '1 1 220px', fontFamily: 'monospace' }}
@@ -620,7 +621,7 @@ export default function ConfidentialTipModal({ isOpen, onClose }) {
                   }}
                 >
                   <Search size={16} />
-                  <span>{lookupLoading ? 'खोज रहा है...' : 'स्थिति देखें'}</span>
+                  <span>{lookupLoading ? t('searchingText', currentLanguage) : t('viewStatusBtn', currentLanguage)}</span>
                 </button>
               </form>
 
@@ -660,11 +661,11 @@ export default function ConfidentialTipModal({ isOpen, onClose }) {
                       background: lookupResult.status === 'under_investigation' ? 'var(--accent-crimson)' : 'var(--text-main)',
                       color: '#ffffff'
                     }}>
-                      {(STATUS_LABELS[lookupResult.status] || { label: lookupResult.status }).label}
+                      {t((STATUS_LABELS[lookupResult.status] || {}).key || lookupResult.status, currentLanguage)}
                     </span>
                   </div>
                   <div style={{ fontSize: '0.8rem', color: 'var(--text-subtle)' }}>
-                    प्राप्त: {new Date(lookupResult.submittedAt).toLocaleString()} • अंतिम अपडेट: {new Date(lookupResult.updatedAt).toLocaleString()}
+                    {t('receivedLabel', currentLanguage)}: {new Date(lookupResult.submittedAt).toLocaleString()} • {t('lastUpdatedLabel', currentLanguage)}: {new Date(lookupResult.updatedAt).toLocaleString()}
                   </div>
                   {lookupResult.editorialNote && (
                     <div style={{
@@ -675,7 +676,7 @@ export default function ConfidentialTipModal({ isOpen, onClose }) {
                       fontSize: '0.85rem',
                       color: 'var(--text-main)'
                     }}>
-                      <strong>संपादकीय टिप्पणी:</strong> {lookupResult.editorialNote}
+                      <strong>{t('editorialNoteLabel', currentLanguage)}:</strong> {lookupResult.editorialNote}
                     </div>
                   )}
                 </div>

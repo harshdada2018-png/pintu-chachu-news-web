@@ -139,10 +139,10 @@ export default function SearchDrawer({
             </div>
             <div>
               <h2 className="search-drawer-title">
-                {currentLanguage === 'hi' ? 'समाचार लाइब्रेरी खोज' : 'Newsroom Library Search'}
+                {t('newsroomLibrarySearch', currentLanguage)}
               </h2>
               <span className="search-drawer-subtitle">
-                {currentLanguage === 'hi' ? 'शीर्षक, विषय या पत्रकार खोजें' : 'Search by headline, topic or byline'}
+                {t('searchByHeadlineTopicReporter', currentLanguage)}
               </span>
             </div>
           </div>
@@ -165,7 +165,7 @@ export default function SearchDrawer({
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={currentLanguage === 'hi' ? 'यहाँ कीवर्ड या शीर्षक लिखें...' : 'Type keyword or headline...'}
+            placeholder={t('typeKeywordOrHeadline', currentLanguage)}
             className="search-drawer-input"
             maxLength={120}
           />
@@ -187,7 +187,7 @@ export default function SearchDrawer({
             onClick={() => setSelectedCatFilter('all')}
             className={`search-drawer-pill ${selectedCatFilter === 'all' ? 'active' : ''}`}
           >
-            {currentLanguage === 'hi' ? 'सभी श्रेणियां' : 'All Categories'}
+            {t('allCategories', currentLanguage)}
           </button>
           {categories.map((cat) => (
             <button
@@ -204,8 +204,8 @@ export default function SearchDrawer({
         <div className="search-drawer-meta-bar">
           <span style={{ fontSize: '0.75rem', fontWeight: '800', color: 'var(--text-subtle)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
             {searchQuery 
-              ? `${filteredArticles.length} ${currentLanguage === 'hi' ? 'परिणाम मिले' : 'results found'}`
-              : `${filteredArticles.length} ${currentLanguage === 'hi' ? 'उपलब्ध समाचार' : 'stories available'}`
+              ? `${filteredArticles.length} ${t('resultsFound', currentLanguage)}`
+              : `${filteredArticles.length} ${t('storiesAvailable', currentLanguage)}`
             }
           </span>
           {selectedCatFilter !== 'all' && (
@@ -213,7 +213,7 @@ export default function SearchDrawer({
               onClick={() => setSelectedCatFilter('all')}
               style={{ background: 'none', border: 'none', color: 'var(--accent-crimson)', fontSize: '0.75rem', fontWeight: '700', cursor: 'pointer', padding: 0 }}
             >
-              {currentLanguage === 'hi' ? 'फ़िल्टर हटाएं' : 'Reset Filter'}
+              {t('resetFilter', currentLanguage)}
             </button>
           )}
         </div>
@@ -277,13 +277,10 @@ export default function SearchDrawer({
                 <Search size={32} color="var(--accent-crimson)" />
               </div>
               <h4 style={{ fontSize: '1rem', fontWeight: '800', color: 'var(--text-main)', marginBottom: '0.4rem' }}>
-                {currentLanguage === 'hi' ? 'कोई समाचार नहीं मिला' : 'No matching stories found'}
+                {t('noMatchingStories', currentLanguage)}
               </h4>
               <p style={{ fontSize: '0.8rem', color: 'var(--text-subtle)', lineHeight: '1.5', maxWidth: '280px', margin: '0 auto 1rem auto' }}>
-                {currentLanguage === 'hi' 
-                  ? 'कृपया अन्य कीवर्ड खोजें या ऊपर किसी दूसरी श्रेणी का चयन करें।' 
-                  : 'Try searching with different keywords or select another category above.'
-                }
+                {t('tryOtherKeywordsOrCategory', currentLanguage)}
               </p>
               {searchQuery && (
                 <button
@@ -291,7 +288,7 @@ export default function SearchDrawer({
                   className="btn btn-outline"
                   style={{ padding: '0.4rem 0.85rem', fontSize: '0.8rem' }}
                 >
-                  {currentLanguage === 'hi' ? 'खोज साफ़ करें' : 'Clear search query'}
+                  {t('clearSearchQuery', currentLanguage)}
                 </button>
               )}
             </div>
@@ -309,7 +306,7 @@ export default function SearchDrawer({
             }}
             className="search-drawer-viewall-btn"
           >
-            <span>{currentLanguage === 'hi' ? 'सम्पूर्ण लाइब्रेरी होम पर जाएं' : 'Browse Entire News Library'}</span>
+            <span>{t('browseEntireLibrary', currentLanguage)}</span>
             <ArrowRight size={15} />
           </button>
         </div>
