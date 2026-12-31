@@ -143,6 +143,17 @@ export default function LegalModal({ isOpen, onClose, initialTab = 'terms', curr
     disclaimer: t('legalDocDisclaimer', currentLanguage)
   };
 
+  const allTabs = [
+    { key: 'terms', label: t('legalDocTerms', currentLanguage) },
+    { key: 'privacy', label: t('legalDocPrivacy', currentLanguage) },
+    { key: 'cookies', label: t('legalDocCookies', currentLanguage) },
+    { key: 'accessibility', label: t('legalDocAccessibility', currentLanguage) },
+    { key: 'advertise', label: t('legalDocAdvertise', currentLanguage) },
+    { key: 'ethics', label: t('legalDocEthics', currentLanguage) },
+    { key: 'contact', label: t('legalDocContact', currentLanguage) },
+    { key: 'disclaimer', label: t('legalDocDisclaimer', currentLanguage) }
+  ];
+
   return (
     <div 
       className="legal-portal-fullscreen"
@@ -744,7 +755,7 @@ export default function LegalModal({ isOpen, onClose, initialTab = 'terms', curr
           {/* Quick Policy Switcher Bar at Document Bottom */}
           <div className="legal-doc-switcher" aria-label="Switch between compliance documents">
             <span style={{ fontSize: '0.8rem', fontWeight: '700', color: 'var(--text-subtle)', width: '100%', marginBottom: '0.25rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-              अन्य विधिक नीतियां पढ़ें:
+              {t('readOtherLegalPolicies', currentLanguage)}
             </span>
             {allTabs.map(tab => (
               <button

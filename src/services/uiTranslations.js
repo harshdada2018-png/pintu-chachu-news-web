@@ -221,6 +221,7 @@ export const UI_TRANSLATIONS = {
     legalDocDisclaimer: 'बाहरी लिंक्स व सुरक्षित आश्रय',
     returnToNewsroom: 'मुख्य समाचार पर लौटें',
     legalDocumentFallback: 'विधिक प्रलेख',
+    readOtherLegalPolicies: 'अन्य विधिक नीतियां पढ़ें:',
     // Categories
     'All': 'सभी',
     'National': 'राष्ट्रीय',
@@ -450,6 +451,7 @@ export const UI_TRANSLATIONS = {
     legalDocDisclaimer: 'Safe Harbor & External Links',
     returnToNewsroom: 'Return to Newsroom',
     legalDocumentFallback: 'Legal Document',
+    readOtherLegalPolicies: 'Read Other Legal Policies:',
     // Categories
     'All': 'All',
     'National': 'National',
