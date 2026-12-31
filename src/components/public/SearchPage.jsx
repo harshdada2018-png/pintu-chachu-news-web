@@ -16,13 +16,18 @@ export default function SearchPage({ articles, categories, onSelectArticle, onBa
 
   const activeCategories = categories && categories.length > 0 ? categories : DEFAULT_NEWSROOM_CATEGORIES;
 
-  const filteredArticles = articles.filter((art) => {
-    const matchesQuery = 
-      art.title.toLowerCase().includes(query.toLowerCase()) || 
-      art.content.toLowerCase().includes(query.toLowerCase()) ||
-      (art.summary && art.summary.toLowerCase().includes(query.toLowerCase()));
-      
-    const matchesCategory = selectedCategory === 'all' || art.category_slug === selectedCategory;
+  const normalizedQuery = String(query || '').toLowerCase();
+  const filteredArticles = (Array.isArray(articles) ? articles : []).filter((art) => {
+    const titleText = String(art?.title || '').toLowerCase();
+    const contentText = String(art?.content || '').toLowerCase();
+    const summaryText = String(art?.summary || '').toLowerCase();
+    const matchesQuery =
+      !normalizedQuery ||
+      titleText.includes(normalizedQuery) ||
+      contentText.includes(normalizedQuery) ||
+      summaryText.includes(normalizedQuery);
+
+    const matchesCategory = selectedCategory === 'all' || art?.category_slug === selectedCategory;
 
     return matchesQuery && matchesCategory;
   });
