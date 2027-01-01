@@ -4,6 +4,20 @@
  */
 
 const API_BASE_URL = '';
+const VISITOR_ID_KEY = 'ps_visitor_id_v1';
+
+function getOrCreateVisitorId() {
+  try {
+    let id = localStorage.getItem(VISITOR_ID_KEY);
+    if (!id) {
+      id = `v_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+      localStorage.setItem(VISITOR_ID_KEY, id);
+    }
+    return id;
+  } catch (_e) {
+    return '';
+  }
+}
 
 /**
  * Start a new reading view session when user opens an article card/reader.
@@ -54,7 +68,8 @@ export function endViewSession(sessionId, readDurationSeconds = 0, scrollDepth =
     scrollDepth,
     articleId: articleId ? String(articleId) : null,
     articleTitle: articleTitle ? String(articleTitle) : null,
-    isRepeatRead: Boolean(isRepeatRead)
+    isRepeatRead: Boolean(isRepeatRead),
+    visitorId: getOrCreateVisitorId()
   });
   
   if (navigator.sendBeacon) {

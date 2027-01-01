@@ -1625,7 +1625,7 @@ async function handleApiRequest(request, env, context = null) {
       if (aggStats?.articles || likesStats) {
         articles = articles.map(a => {
           const idKey = String(a.id);
-          const liveViews = aggStats?.articles?.[idKey]?.views;
+          const liveViews = aggStats?.articles?.[idKey]?.uniqueViews ?? aggStats?.articles?.[idKey]?.views;
           const liveLikes = likesStats?.[idKey]?.count;
           return {
             ...a,
@@ -1755,8 +1755,9 @@ async function handleApiRequest(request, env, context = null) {
         getKv(db, 'analytics_likes_v1', null)
       ]);
       const idKey = String(art.id);
-      if (typeof aggStats?.articles?.[idKey]?.views === 'number') {
-        art.views_count = aggStats.articles[idKey].views;
+      const liveUniqueViews = aggStats?.articles?.[idKey]?.uniqueViews ?? aggStats?.articles?.[idKey]?.views;
+      if (typeof liveUniqueViews === 'number') {
+        art.views_count = liveUniqueViews;
       }
       if (typeof likesStats?.[idKey]?.count === 'number') {
         art.likes_count = likesStats[idKey].count;
@@ -3268,9 +3269,57 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
           }
 
           agg.totalViews = (agg.totalViews || 0) + 1;
-          agg.uniqueReaders = (agg.uniqueReaders || 0) + 1;
           agg.totalReadSeconds = (agg.totalReadSeconds || 0) + secs;
           agg.readSessions = (agg.readSessions || 0) + 1;
+
+          // Industry-Standard 24-Hour Unique Viewer Deduplication (visitorId + IP/UA HMAC Hash)
+          let isNewSiteUnique = false;
+          let isNewArticleUnique = false;
+          try {
+            await db.prepare(
+              'CREATE TABLE IF NOT EXISTS analytics_unique_viewers (dedup_key TEXT PRIMARY KEY, scope TEXT NOT NULL, created_at INTEGER NOT NULL)'
+            ).run();
+            const ua = String(request.headers.get('User-Agent') || 'ua').slice(0, 180);
+            const visitorId = String(body.visitorId || '').trim().slice(0, 64);
+
+            const siteIpHash = (await hmacHex('ps_uv_v1', `${clientIp}:${ua}`)).slice(0, 24);
+            const siteIpKey = `site_ip:${todayIso}:${siteIpHash}`;
+            const siteVisKey = visitorId ? `site_vis:${todayIso}:${(await hmacHex('ps_uv_v1', visitorId)).slice(0, 24)}` : '';
+            const siteHit = siteVisKey
+              ? await db.prepare('SELECT 1 FROM analytics_unique_viewers WHERE dedup_key IN (?, ?) LIMIT 1').bind(siteIpKey, siteVisKey).first()
+              : await db.prepare('SELECT 1 FROM analytics_unique_viewers WHERE dedup_key = ? LIMIT 1').bind(siteIpKey).first();
+            if (!siteHit) {
+              isNewSiteUnique = true;
+              await db.prepare('INSERT OR IGNORE INTO analytics_unique_viewers (dedup_key, scope, created_at) VALUES (?, ?, ?)').bind(siteIpKey, 'site', nowMs).run();
+              if (siteVisKey) {
+                await db.prepare('INSERT OR IGNORE INTO analytics_unique_viewers (dedup_key, scope, created_at) VALUES (?, ?, ?)').bind(siteVisKey, 'site', nowMs).run();
+              }
+            }
+
+            const artIpHash = (await hmacHex('ps_uv_v1', `${artId}:${clientIp}:${ua}`)).slice(0, 24);
+            const artIpKey = `art_ip:${todayIso}:${artIpHash}`;
+            const artVisKey = visitorId ? `art_vis:${todayIso}:${(await hmacHex('ps_uv_v1', `${artId}:${visitorId}`)).slice(0, 24)}` : '';
+            const artHit = artVisKey
+              ? await db.prepare('SELECT 1 FROM analytics_unique_viewers WHERE dedup_key IN (?, ?) LIMIT 1').bind(artIpKey, artVisKey).first()
+              : await db.prepare('SELECT 1 FROM analytics_unique_viewers WHERE dedup_key = ? LIMIT 1').bind(artIpKey).first();
+            if (!artHit) {
+              isNewArticleUnique = true;
+              await db.prepare('INSERT OR IGNORE INTO analytics_unique_viewers (dedup_key, scope, created_at) VALUES (?, ?, ?)').bind(artIpKey, 'article', nowMs).run();
+              if (artVisKey) {
+                await db.prepare('INSERT OR IGNORE INTO analytics_unique_viewers (dedup_key, scope, created_at) VALUES (?, ?, ?)').bind(artVisKey, 'article', nowMs).run();
+              }
+            }
+
+            // Prune unique viewer entries older than 48 hours
+            await db.prepare('DELETE FROM analytics_unique_viewers WHERE created_at < ?').bind(nowMs - 48 * 60 * 60 * 1000).run().catch(() => {});
+          } catch (_uvErr) {
+            isNewSiteUnique = true;
+            isNewArticleUnique = true;
+          }
+
+          if (isNewSiteUnique) {
+            agg.uniqueReaders = (agg.uniqueReaders || 0) + 1;
+          }
 
           agg.countryBreakdown = agg.countryBreakdown || {};
           agg.countryBreakdown[cfCountry] = (agg.countryBreakdown[cfCountry] || 0) + 1;
@@ -3290,7 +3339,7 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
           const prevArt = agg.articles[artId] || { views: 0, uniqueViews: 0, totalReadSeconds: 0, readSessions: 0, lastViewedAt: '' };
           agg.articles[artId] = {
             views: prevArt.views + 1,
-            uniqueViews: prevArt.uniqueViews + 1,
+            uniqueViews: prevArt.uniqueViews + (isNewArticleUnique ? 1 : 0),
             totalReadSeconds: (prevArt.totalReadSeconds || 0) + secs,
             readSessions: (prevArt.readSessions || 0) + 1,
             lastViewedAt: new Date().toISOString()
