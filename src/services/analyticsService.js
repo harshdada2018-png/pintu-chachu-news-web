@@ -88,9 +88,9 @@ export function endViewSession(sessionId, readDurationSeconds = 0, scrollDepth =
 /**
  * Fetch top-level dashboard analytics metrics and country breakdown.
  */
-export async function fetchAnalyticsOverview() {
+export async function fetchAnalyticsOverview(period = 'week') {
   try {
-    const res = await fetch(`${API_BASE_URL}/api/analytics/overview`);
+    const res = await fetch(`${API_BASE_URL}/api/analytics/overview?period=${encodeURIComponent(period)}`);
     if (res.ok) {
       return await res.json();
     }

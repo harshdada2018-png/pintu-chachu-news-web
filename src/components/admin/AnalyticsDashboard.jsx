@@ -35,7 +35,7 @@ export default function AnalyticsDashboard({ articles }) {
   const loadData = async () => {
     setLoading(true);
     const [ov, tr, cb] = await Promise.all([
-      fetchAnalyticsOverview(),
+      fetchAnalyticsOverview(period),
       fetchTrendingArticles(period),
       fetchCountryBreakdown()
     ]);

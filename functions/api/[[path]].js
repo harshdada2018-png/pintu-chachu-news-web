@@ -3326,9 +3326,20 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
 
           agg.dailyViews = agg.dailyViews || {};
           agg.dailyViews[todayIso] = (agg.dailyViews[todayIso] || 0) + 1;
-          const sortedDates = Object.keys(agg.dailyViews).sort();
-          if (sortedDates.length > 30) {
-            sortedDates.slice(0, sortedDates.length - 30).forEach(d => delete agg.dailyViews[d]);
+          agg.dailyUnique = agg.dailyUnique || {};
+          if (isNewSiteUnique) {
+            agg.dailyUnique[todayIso] = (agg.dailyUnique[todayIso] || 0) + 1;
+          }
+          agg.dailyReadSeconds = agg.dailyReadSeconds || {};
+          agg.dailyReadSeconds[todayIso] = (agg.dailyReadSeconds[todayIso] || 0) + secs;
+          agg.dailyReadSessions = agg.dailyReadSessions || {};
+          agg.dailyReadSessions[todayIso] = (agg.dailyReadSessions[todayIso] || 0) + 1;
+
+          for (const bucketName of ['dailyViews', 'dailyUnique', 'dailyReadSeconds', 'dailyReadSessions']) {
+            const sortedDates = Object.keys(agg[bucketName] || {}).sort();
+            if (sortedDates.length > 30) {
+              sortedDates.slice(0, sortedDates.length - 30).forEach(d => delete agg[bucketName][d]);
+            }
           }
 
           agg.hourlyBuckets = agg.hourlyBuckets || {};
@@ -3360,12 +3371,34 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
       }
 
       if (path === '/api/analytics/overview') {
+        const period = url.searchParams.get('period') || 'week';
+        const daysCount = period === 'day' ? 1 : period === 'month' ? 30 : 7;
+        const cutoffIso = new Date(Date.now() - (daysCount - 1) * 86400000 + 5.5 * 3600000).toISOString().slice(0, 10);
         const agg = await getKv(db, 'analytics_agg_v1', defaultAgg);
-        const avgReadTimeSeconds = agg.readSessions > 0 ? Math.round(agg.totalReadSeconds / agg.readSessions) : 0;
-        const recentTrend = Object.keys(agg.dailyViews || {})
-          .sort()
-          .slice(-14)
-          .map(date => ({ date, views: agg.dailyViews[date] || 0 }));
+
+        const dailyViewsMap = agg.dailyViews || {};
+        const dailyUniqueMap = agg.dailyUnique || {};
+        const dailySecsMap = agg.dailyReadSeconds || {};
+        const dailySessMap = agg.dailyReadSessions || {};
+
+        const matchingDates = Object.keys(dailyViewsMap)
+          .filter(d => d >= cutoffIso)
+          .sort();
+
+        const periodViews = matchingDates.reduce((s, d) => s + Number(dailyViewsMap[d] || 0), 0);
+        const hasDailyUnique = Object.keys(dailyUniqueMap).length > 0;
+        const periodUnique = hasDailyUnique
+          ? Object.keys(dailyUniqueMap).filter(d => d >= cutoffIso).reduce((s, d) => s + Number(dailyUniqueMap[d] || 0), 0)
+          : (period === 'month' ? (agg.uniqueReaders || 0) : 0);
+
+        const hasDailyRead = Object.keys(dailySessMap).length > 0;
+        const periodSecs = Object.keys(dailySecsMap).filter(d => d >= cutoffIso).reduce((s, d) => s + Number(dailySecsMap[d] || 0), 0);
+        const periodSess = Object.keys(dailySessMap).filter(d => d >= cutoffIso).reduce((s, d) => s + Number(dailySessMap[d] || 0), 0);
+        const avgReadTimeSeconds = hasDailyRead
+          ? (periodSess > 0 ? Math.round(periodSecs / periodSess) : 0)
+          : (agg.readSessions > 0 ? Math.round(agg.totalReadSeconds / agg.readSessions) : 0);
+
+        const recentTrend = matchingDates.map(date => ({ date, views: dailyViewsMap[date] || 0 }));
         const slotLabels = [
           { hour: '06:00', label: 'Early Morning' },
           { hour: '09:00', label: 'Morning Peak' },
@@ -3386,8 +3419,9 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
         const likesStore = await getKv(db, 'analytics_likes_v1', {});
         const totalLikes = Object.values(likesStore || {}).reduce((sum, entry) => sum + Number(entry?.count || 0), 0);
         return jsonResponse({
-          totalViews: agg.totalViews || 0,
-          uniqueReaders: agg.uniqueReaders || 0,
+          period,
+          totalViews: periodViews,
+          uniqueReaders: periodUnique,
           totalLikes,
           avgReadTimeSeconds,
           countryBreakdown: agg.countryBreakdown || {},
