@@ -90,7 +90,7 @@ export function endViewSession(sessionId, readDurationSeconds = 0, scrollDepth =
  */
 export async function fetchAnalyticsOverview(period = 'week') {
   try {
-    const res = await fetch(`${API_BASE_URL}/api/analytics/overview?period=${encodeURIComponent(period)}`);
+    const res = await fetch(`${API_BASE_URL}/api/analytics/overview?period=${encodeURIComponent(period)}&_t=${Date.now()}`, { cache: 'no-store' });
     if (res.ok) {
       return await res.json();
     }
@@ -115,7 +115,7 @@ export async function fetchAnalyticsOverview(period = 'week') {
  */
 export async function fetchTrendingArticles(period = 'week') {
   try {
-    const res = await fetch(`${API_BASE_URL}/api/analytics/trending?period=${period}`);
+    const res = await fetch(`${API_BASE_URL}/api/analytics/trending?period=${encodeURIComponent(period)}&_t=${Date.now()}`, { cache: 'no-store' });
     if (res.ok) {
       return await res.json();
     }
@@ -176,7 +176,7 @@ export async function fetchArticleLikes(articleId, sessionId = null) {
  */
 export async function fetchCountryBreakdown() {
   try {
-    const res = await fetch(`${API_BASE_URL}/api/analytics/country-breakdown`);
+    const res = await fetch(`${API_BASE_URL}/api/analytics/country-breakdown?_t=${Date.now()}`, { cache: 'no-store' });
     if (res.ok) {
       const data = await res.json();
       return data.countries || [];

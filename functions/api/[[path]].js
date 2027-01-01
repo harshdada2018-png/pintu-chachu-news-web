@@ -3024,6 +3024,158 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
       }
     }
 
+    if (request.method === 'POST' && path === '/api/admin/migrate-images-b2') {
+      const session = await getAuthSession(request, env);
+      if (!session || !['admin', 'developer'].includes(session.role)) {
+        return jsonResponse({ success: false, error: 'Unauthorized' }, 401);
+      }
+      if (!isB2Configured(env)) {
+        return jsonResponse({ success: false, error: 'Backblaze B2 credentials are not configured.' }, 500);
+      }
+
+      const isImgbbUrl = (u) => /^https?:\/\/([^/]+\.)?(ibb\.co|imgbb\.com)\//i.test(String(u || '').trim());
+      const urlCache = new Map();
+      const failures = [];
+      let migratedCount = 0;
+      const BATCH_LIMIT = 8;
+
+      const migrateImageUrl = async (rawUrl) => {
+        const cleanUrl = String(rawUrl || '').trim();
+        if (!isImgbbUrl(cleanUrl)) return null;
+        if (urlCache.has(cleanUrl)) return urlCache.get(cleanUrl);
+        if (migratedCount + failures.length >= BATCH_LIMIT) return null;
+
+        try {
+          const imgRes = await fetch(cleanUrl, {
+            method: 'GET',
+            headers: { Accept: 'image/*' },
+            signal: AbortSignal.timeout(12000)
+          });
+          if (!imgRes.ok) {
+            failures.push({ url: cleanUrl, reason: `HTTP ${imgRes.status}` });
+            return null;
+          }
+          const ct = String(imgRes.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase();
+          if (!ct.startsWith('image/')) {
+            failures.push({ url: cleanUrl, reason: `Non-image Content-Type (${ct || 'unknown'})` });
+            return null;
+          }
+          const bytes = new Uint8Array(await imgRes.arrayBuffer());
+          if (bytes.length < 500) {
+            failures.push({ url: cleanUrl, reason: 'Empty or invalid image payload' });
+            return null;
+          }
+          const ext = ct.split('/')[1]?.replace('jpeg', 'jpg').replace(/[^a-z0-9]/g, '') || 'jpg';
+          const safeFileName = `media/img_mig_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`;
+          const uploaded = await b2UploadAudioBytes(env, safeFileName, bytes, ct);
+          const b2Url = `/api/media/b2/${encodeURIComponent(uploaded.fileId)}`;
+          urlCache.set(cleanUrl, b2Url);
+          migratedCount += 1;
+          return b2Url;
+        } catch (err) {
+          failures.push({ url: cleanUrl, reason: err?.message || 'Fetch/upload failed' });
+          return null;
+        }
+      };
+
+      // 1. Migrate Articles
+      const { results: artRows } = await db.prepare('SELECT id, data_json FROM articles').all();
+      for (const row of artRows || []) {
+        let art;
+        try {
+          art = JSON.parse(row.data_json);
+        } catch {
+          continue;
+        }
+        let changed = false;
+        if (isImgbbUrl(art.featured_image)) {
+          const newUrl = await migrateImageUrl(art.featured_image);
+          if (newUrl) {
+            art.featured_image = newUrl;
+            changed = true;
+          }
+        }
+        if (isImgbbUrl(art.image)) {
+          const newUrl = await migrateImageUrl(art.image);
+          if (newUrl) {
+            art.image = newUrl;
+            changed = true;
+          }
+        }
+        if (changed) {
+          await db.prepare('UPDATE articles SET image = ?, data_json = ? WHERE id = ?')
+            .bind(String(art.image || art.featured_image || ''), JSON.stringify(art), String(row.id))
+            .run();
+        }
+      }
+
+      // 2. Migrate Active Ad Banners in Settings
+      const settings = await getKv(db, 'settings', {});
+      let settingsChanged = false;
+      const mon = settings?.monetization || settings?.adsConfig || settings?.ads;
+      if (mon?.slots) {
+        for (const slot of Object.values(mon.slots)) {
+          if (slot && isImgbbUrl(slot.sponsorBannerUrl)) {
+            const newUrl = await migrateImageUrl(slot.sponsorBannerUrl);
+            if (newUrl) {
+              slot.sponsorBannerUrl = newUrl;
+              settingsChanged = true;
+            }
+          }
+          if (Array.isArray(slot?.campaigns)) {
+            for (const camp of slot.campaigns) {
+              if (camp && isImgbbUrl(camp.sponsorBannerUrl)) {
+                const newUrl = await migrateImageUrl(camp.sponsorBannerUrl);
+                if (newUrl) {
+                  camp.sponsorBannerUrl = newUrl;
+                  settingsChanged = true;
+                }
+              }
+            }
+          }
+        }
+      }
+      if (settingsChanged) {
+        await setKv(db, 'settings', settings);
+      }
+
+      // 3. Migrate Media Library Entries
+      const mediaList = await getKv(db, 'media_library', []);
+      let mediaChanged = false;
+      for (const item of Array.isArray(mediaList) ? mediaList : []) {
+        if (item && isImgbbUrl(item.url)) {
+          const newUrl = await migrateImageUrl(item.url);
+          if (newUrl) {
+            item.url = newUrl;
+            item.display_url = newUrl;
+            item.storageProvider = 'b2';
+            mediaChanged = true;
+          }
+        }
+      }
+      if (mediaChanged) {
+        await setKv(db, 'media_library', mediaList);
+      }
+
+      // Count remaining ImgBB URLs across articles
+      const { results: afterRows } = await db.prepare('SELECT data_json FROM articles').all();
+      let remaining = 0;
+      for (const r of afterRows || []) {
+        try {
+          const a = JSON.parse(r.data_json);
+          if (isImgbbUrl(a.featured_image) || isImgbbUrl(a.image)) remaining += 1;
+        } catch {}
+      }
+
+      return jsonResponse({
+        success: true,
+        migrated: migratedCount,
+        failed: failures.length,
+        remaining,
+        failures
+      });
+    }
+
     if (request.method === 'POST' && path === '/api/upload/image') {
       const session = await getAuthSession(request, env);
       if (!session || !['reporter', 'editor', 'admin', 'developer'].includes(session.role)) {
@@ -3427,7 +3579,7 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
           countryBreakdown: agg.countryBreakdown || {},
           recentTrend,
           hourlyBreakdown
-        });
+        }, 200, { 'Cache-Control': 'no-store' });
       }
 
       if (path === '/api/analytics/trending') {
@@ -3445,7 +3597,7 @@ function validateDobAndConsent({ dob, parentName, parentEmail, parentConsent }) 
           }))
           .sort((a, b) => b.totalViews - a.totalViews)
           .slice(0, 10);
-        return jsonResponse({ period, trending });
+        return jsonResponse({ period, trending }, 200, { 'Cache-Control': 'no-store' });
       }
 
       if (path === '/api/analytics/country-breakdown') {

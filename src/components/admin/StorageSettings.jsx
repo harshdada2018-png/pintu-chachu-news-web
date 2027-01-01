@@ -1208,30 +1208,30 @@ export default function StorageSettings() {
               </div>
             </div>
 
-            {/* Tier 2: ImgBB Cloud Image CDN */}
+            {/* Tier 2: Backblaze B2 Cloud Media CDN */}
             <div style={{ background: 'var(--bg-surface)', padding: '1.25rem', borderRadius: '4px', border: '1px solid var(--border-medium)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
                   <span style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontWeight: 700, fontSize: '0.9rem', color: 'var(--text-main)' }}>
-                    <HardDrive size={16} color="#f97316" /> ImgBB Image CDN
+                    <HardDrive size={16} color="#f97316" /> Backblaze B2 Image CDN
                   </span>
                   <span style={{ fontSize: '0.75rem', padding: '0.2rem 0.5rem', borderRadius: '12px', background: 'var(--accent-amber-bg, rgba(245, 158, 11, 0.12))', color: 'var(--accent-amber)', fontWeight: 700 }}>
-                    Image CDN
+                    B2 Active
                   </span>
                 </div>
                 <div style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--text-main)', fontFamily: 'monospace' }}>
-                  Unlimited <span style={{ fontSize: '0.85rem', fontWeight: 500, color: 'var(--text-subtle)' }}>/ 32 MB per file</span>
+                  10 GB <span style={{ fontSize: '0.85rem', fontWeight: 500, color: 'var(--text-subtle)' }}>Free / Unmetered CDN</span>
                 </div>
                 <div style={{ width: '100%', background: 'var(--bg-tertiary, var(--border-medium))', height: '8px', borderRadius: '4px', overflow: 'hidden', margin: '0.75rem 0' }}>
                   <div style={{ width: '100%', background: '#f97316', height: '100%' }} />
                 </div>
                 <p style={{ fontSize: '0.75rem', color: 'var(--text-subtle)', margin: 0 }}>
-                  All News Photos & Ad Banners hosted on ImgBB Global CDN (0 KB server disk burden)
+                  All News Photos & Ad Banners hosted on Backblaze B2 (Edge-cached, zero hotlink limits)
                 </p>
               </div>
               <div style={{ marginTop: '1rem', paddingTop: '0.75rem', borderTop: '1px solid var(--border-light)', fontSize: '0.75rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', color: 'var(--text-subtle)' }}>
-                <span>Storage: ImgBB Cloud CDN</span>
-                <span style={{ color: 'var(--accent-emerald)', fontWeight: 600 }}>Free Forever</span>
+                <span>Storage: Backblaze B2 + Edge</span>
+                <span style={{ color: 'var(--accent-emerald)', fontWeight: 600 }}>Free 10 GB</span>
               </div>
             </div>
 

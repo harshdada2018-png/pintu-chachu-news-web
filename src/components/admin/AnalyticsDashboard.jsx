@@ -34,16 +34,19 @@ export default function AnalyticsDashboard({ articles }) {
 
   const loadData = async () => {
     setLoading(true);
-    const [ov, tr, cb] = await Promise.all([
-      fetchAnalyticsOverview(period),
-      fetchTrendingArticles(period),
-      fetchCountryBreakdown()
-    ]);
-    setOverview(ov);
-    setTrending(tr.trending || []);
-    setCountryDetailed(cb || ov?.countryDetailed || []);
-    setLoading(false);
-    setLastUpdated(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+    try {
+      const [ov, tr, cb] = await Promise.all([
+        fetchAnalyticsOverview(period),
+        fetchTrendingArticles(period),
+        fetchCountryBreakdown()
+      ]);
+      setOverview(ov);
+      setTrending(tr.trending || []);
+      setCountryDetailed(cb || ov?.countryDetailed || []);
+      setLastUpdated(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -128,6 +131,7 @@ export default function AnalyticsDashboard({ articles }) {
           </div>
 
           <button 
+            type="button"
             onClick={loadData} 
             className="btn btn-outline" 
             style={{ padding: '0.4rem 0.75rem', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}
